@@ -1,0 +1,383 @@
+<script>
+/* ============================================================
+ *  HALAMAN KHUSUS — MANAJEMEN ORGANISASI RT
+ *  (database warga · iuran/kas · pengumuman · surat pengantar)
+ *  Daftarkan halaman: App.halaman.<kunci MENU> = async (v) => { ... }
+ *  Kustomisasi kartu MODUL: App.kartuInfo.<modul> = (row, refs) => html
+ * ============================================================ */
+(function () {
+'use strict';
+const { S, $, $$, esc, angka, uang, tgl, tglJam, hariIni, geserHari, ic, call, toast, openModal, konfirm, busy, nav, kartu, refMap, formModul, unduhCsv, isAdmin, Media, heroTeks, heroArt, pasangHero } = App;
+
+const KAS_KATEGORI = { iuran: 'Iuran warga', sumbangan: 'Sumbangan', kebersihan: 'Kebersihan', keamanan: 'Keamanan', kegiatan: 'Kegiatan', sosial: 'Sosial & bantuan', lainnya: 'Lainnya' };
+const KAT_PENGUMUMAN = { info: 'Info', acara: 'Acara', peringatan: 'Peringatan', iuran: 'Iuran & pajak' };
+const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+const bJenis = j => `<span class="badge ${j === 'masuk' ? 'b-ok' : 'b-bad'}">${j === 'masuk' ? 'Masuk' : 'Keluar'}</span>`;
+const nilai = (j, n) => (j === 'masuk' ? '+' : '−') + uang(n);
+const bBayar = s => s === 'lunas' ? '<span class="badge b-ok">Lunas</span>' : '<span class="badge b-warn">Belum</span>';
+const labelBulan = p => { const m = String(p).match(/^(\d{4})-(\d{2})$/); return m ? BULAN[+m[2] - 1] + ' ' + m[1] : String(p || ''); };
+
+let bukaTab = 'kas';   // tab awal saat membuka halaman Kas & Iuran
+
+/* grafik batang dua seri */
+function grafik(data, a, b, la, lb) {
+  const mx = Math.max(1, ...data.map(d => Math.max(Number(d[a]) || 0, Number(d[b]) || 0)));
+  const tglD = d => d.tgl || d.tanggal || '';
+  return `<div class="legend"><span><i style="background:var(--pri-d)"></i>${esc(la)}</span><span><i style="background:var(--pri-l);border:1px solid var(--pri)"></i>${esc(lb)}</span></div>
+    <div class="chart" role="img" aria-label="Grafik ${esc(la)} dan ${esc(lb)}">${data.map((d, i) => `<div class="col" title="${tgl(tglD(d))}: ${esc(la)} ${angka(d[a])}, ${esc(lb)} ${angka(d[b])}"><div class="bars"><div class="bar a" style="height:${Math.round((Number(d[a]) || 0) / mx * 128)}px"></div><div class="bar b" style="height:${Math.round((Number(d[b]) || 0) / mx * 128)}px"></div></div><div class="lbl">${i % 2 && data.length > 15 ? '' : String(tglD(d)).slice(-2)}</div></div>`).join('')}</div>`;
+}
+
+/* ilustrasi beranda bawaan — mengikuti warna tema */
+const HERO_SVG = `<svg viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Ilustrasi perumahan warga">
+<rect width="640" height="400" style="fill:var(--pri-l)"/>
+<circle cx="548" cy="74" r="42" style="fill:var(--pri-ll)"/>
+<rect y="326" width="640" height="74" style="fill:var(--pri)" opacity=".3"/>
+<g>
+<path d="M96 214l74-58 74 58v104a8 8 0 0 1-8 8H104a8 8 0 0 1-8-8z" style="fill:var(--card)"/>
+<path d="M96 214l74-58 74 58" style="fill:none;stroke:var(--pri-d)" stroke-width="8" stroke-linejoin="round"/>
+<rect x="140" y="256" width="60" height="70" rx="5" style="fill:var(--pri-l)"/>
+<rect x="112" y="236" width="30" height="30" rx="4" style="fill:var(--pri-ll)"/>
+<path d="M282 232l64-50 64 50v86a8 8 0 0 1-8 8H290a8 8 0 0 1-8-8z" style="fill:var(--card)"/>
+<path d="M282 232l64-50 64 50" style="fill:none;stroke:var(--pri-d)" stroke-width="8" stroke-linejoin="round"/>
+<rect x="322" y="266" width="48" height="60" rx="5" style="fill:var(--pri-l)"/>
+<path d="M446 246l54-42 54 42v72a8 8 0 0 1-8 8h-92a8 8 0 0 1-8-8z" style="fill:var(--card)" opacity=".85"/>
+<path d="M446 246l54-42 54 42" style="fill:none;stroke:var(--pri-d)" stroke-width="8" stroke-linejoin="round" opacity=".85"/>
+<rect x="482" y="276" width="36" height="42" rx="5" style="fill:var(--pri-l)"/>
+</g>
+<g style="stroke:var(--pri-dd)" stroke-width="6" stroke-linecap="round"><path d="M70 330h500"/></g>
+<g><circle cx="470" cy="132" r="34" style="fill:var(--ok)"/>
+<path d="M456 132l10 10 20-22" style="fill:none;stroke:#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g><rect x="140" y="96" width="150" height="72" rx="10" style="fill:var(--card)"/>
+<rect x="156" y="116" width="90" height="10" rx="5" style="fill:var(--pri-l)"/>
+<rect x="156" y="136" width="118" height="10" rx="5" style="fill:var(--pri-l)"/></g>
+</svg>`;
+
+/* ============================================================
+ * BERANDA
+ * ============================================================ */
+App.halaman.beranda = async v => {
+  const d = await call('dashboard'), st = d.stats, H = heroTeks();
+  const persen = st.iuran_target ? Math.round(st.iuran_lunas / st.iuran_target * 100) : 0;
+  v.innerHTML = `<section class="hero"><div><h1>${esc(H.judul)}</h1><p class="lead">${esc(H.lead)}</p>
+    <div class="cta"><button class="btn btn-primary" id="add" type="button">${ic('plus')} Catat Kas</button><button class="btn btn-ghost" id="lihat-iuran" type="button">Lihat Iuran</button></div>
+    <div class="stats"><div><b>${angka(st.warga)}</b><span>Warga aktif</span></div><div><b>${uang(st.kas_saldo)}</b><span>Saldo kas</span></div><div><b>${uang(st.iuran_terkumpul)}</b><span>Iuran bulan ini</span></div></div></div>
+    <div class="art">${heroArt(HERO_SVG)}</div></section>
+    <section class="sec"><div class="sec-h"><div><h3>Pengumuman</h3><p>Informasi terbaru untuk warga</p></div><div class="arrows"><button id="kl" type="button" aria-label="Geser kiri">${ic('l', 14)}</button><button id="kr" type="button" aria-label="Geser kanan">${ic('r', 14)}</button></div></div>
+    ${d.pengumuman.length ? `<div class="carousel" id="car">${d.pengumuman.map(p => kartu('pengumuman', p, {})).join('')}</div>` : '<div class="empty">Belum ada pengumuman. Tambahkan lewat menu Pengumuman.</div>'}</section>
+    <section class="sec"><div class="cards4">
+      <div class="card kpi"><small>Iuran terkumpul</small><b>${uang(st.iuran_terkumpul)}</b><div class="kemajuan"><i class="${persen >= 100 ? 'ok' : ''}" style="width:${Math.min(100, persen)}%"></i></div><small>${angka(st.iuran_lunas)} dari ${angka(st.iuran_target)} warga lunas</small></div>
+      <div class="card kpi"><small>Kas masuk bulan ini</small><b>${uang(st.kas_masuk_bulan)}</b></div>
+      <div class="card kpi"><small>Kas keluar bulan ini</small><b>${uang(st.kas_keluar_bulan)}</b></div>
+      <div class="card kpi"><small>Surat bulan ini</small><b>${angka(st.surat_bulan)} <span class="muted">surat</span></b></div></div></section>
+    <section class="sec"><div class="card"><h4>Arus kas 30 hari</h4>${grafik(d.tren, 'masuk', 'keluar', 'Masuk', 'Keluar')}</div></section>
+    <section class="sec" style="padding-bottom:48px"><div class="two">
+      <div class="card"><h4>Iuran belum dibayar · bulan ini (${st.iuran_belum})</h4>${d.belum_bayar.length ? `<div class="list">${d.belum_bayar.map(r => `<div class="li"><div style="min-width:0"><b>${esc(r.nama_warga)}</b><small>${esc(r.alamat || '—')} · ${labelBulan(r.periode)}</small></div>
+        <div style="text-align:right;flex:none"><span class="money">${uang(r.jumlah)}</span><br><button class="btn btn-line btn-sm" data-bayar="${esc(r.id_iuran)}" type="button" style="margin-top:6px">Terima</button></div></div>`).join('')}</div>` : '<div class="empty">Semua iuran bulan ini sudah lunas. 🎉</div>'}</div>
+      <div class="card"><h4>Kas terbaru</h4>${d.kas_terbaru.length ? `<div class="list">${d.kas_terbaru.map(k => `<div class="li"><div style="min-width:0"><b>${esc(k.keterangan || k.label_kategori)}</b><small>${tgl(k.tanggal)} · ${esc(k.label_kategori)}</small></div>
+        <div style="text-align:right;flex:none"><span class="money ${k.jenis === 'masuk' ? 'ok' : 'bad'}">${nilai(k.jenis, k.jumlah)}</span></div></div>`).join('')}</div>` : '<div class="empty">Belum ada catatan kas.</div>'}</div></div></section>`;
+
+  pasangHero(v);
+  $('#add', v).onclick = () => formKas(null, () => nav('beranda'));
+  $('#lihat-iuran', v).onclick = () => { bukaTab = 'iuran'; nav('kas'); };
+  $$('[data-bayar]', v).forEach(b => b.onclick = () => bayarIuran(b.dataset.bayar, () => nav('beranda')));
+  $$('.icard', v).forEach(c => c.onclick = () => nav('pengumuman'));
+  const car = $('#car', v);
+  if (car) {
+    $('#kl', v).onclick = () => car.scrollBy({ left: -340, behavior: 'smooth' });
+    $('#kr', v).onclick = () => car.scrollBy({ left: 340, behavior: 'smooth' });
+  }
+};
+
+/* ============================================================
+ * KAS & IURAN (dua tab)
+ * ============================================================ */
+App.halaman.kas = async v => {
+  let tab = bukaTab; bukaTab = 'kas';
+  v.innerHTML = `<div class="page"><div class="head"><div><h2 class="t">Kas &amp; Iuran</h2><p class="sub">Buku kas RT dan iuran warga per bulan.</p></div>
+    <button class="btn btn-primary" id="add" type="button">${ic('plus')} Catat Kas</button></div>
+    <div class="tabs"><button data-t="kas" class="${tab === 'kas' ? 'on' : ''}" type="button">Kas RT</button><button data-t="iuran" class="${tab === 'iuran' ? 'on' : ''}" type="button">Iuran Warga</button></div>
+    <div id="isi"></div></div>`;
+  const show = async () => {
+    $$('.tabs button', v).forEach(b => b.classList.toggle('on', b.dataset.t === tab));
+    $('#isi', v).innerHTML = '<div class="boot"><div class="spin"></div></div>';
+    try { tab === 'kas' ? await tampilKas(v) : await tampilIuran(v); }
+    catch (e) { $('#isi', v).innerHTML = `<div class="alert">${esc(e.message)}</div>`; }
+  };
+  $$('.tabs button', v).forEach(b => b.onclick = () => { tab = b.dataset.t; show(); });
+  $('#add', v).onclick = () => formKas(null, show);
+  await show();
+};
+
+async function tampilKas(v) {
+  let dari = geserHari(hariIni(), -30), sampai = hariIni(), jenis = 'semua', q = '';
+  let data = await call('kas_list', { dari, sampai });
+  $('#isi', v).innerHTML = `<div class="bar"><div class="chips" id="ch"></div>
+    <input type="date" id="d1" value="${dari}" aria-label="Dari tanggal"><input type="date" id="d2" value="${sampai}" aria-label="Sampai tanggal">
+    <input type="search" id="q" placeholder="Cari keterangan / kategori…" aria-label="Cari kas"></div>
+    <div class="cards4" style="margin-bottom:16px" id="kp"></div><div id="tb"></div>`;
+  const reload = async () => { data = await call('kas_list', { dari: $('#d1', v).value, sampai: $('#d2', v).value }); draw(); };
+  const draw = () => {
+    const aktif = data.filter(k => k.status !== 'batal');
+    const masuk = aktif.filter(k => k.jenis === 'masuk').reduce((n, k) => n + k.jumlah, 0);
+    const keluar = aktif.filter(k => k.jenis === 'keluar').reduce((n, k) => n + k.jumlah, 0);
+    $('#kp', v).innerHTML = `<div class="card kpi"><small>Saldo periode</small><b>${uang(masuk - keluar)}</b></div>
+      <div class="card kpi"><small>Total masuk</small><b>${uang(masuk)}</b></div>
+      <div class="card kpi"><small>Total keluar</small><b>${uang(keluar)}</b></div>
+      <div class="card kpi"><small>Catatan</small><b>${angka(aktif.length)} <span class="muted">baris</span></b></div>`;
+    const cnt = k => k === 'semua' ? data.length : data.filter(x => x.jenis === k).length;
+    $('#ch', v).innerHTML = ['semua', 'masuk', 'keluar'].map(k =>
+      `<button class="chip ${k === jenis ? 'on' : ''}" data-f="${k}" type="button">${k === 'semua' ? 'Semua' : (k === 'masuk' ? 'Masuk' : 'Keluar')} (${cnt(k)})</button>`).join('');
+    $$('#ch .chip', v).forEach(c => c.onclick = () => { jenis = c.dataset.f; draw(); });
+    const t = q.toLowerCase();
+    const L = data.filter(k => (jenis === 'semua' || k.jenis === jenis) && (!t || [k.keterangan, k.label_kategori, k.oleh].join(' ').toLowerCase().includes(t)));
+    $('#tb', v).innerHTML = L.length ? `<div class="tblwrap"><table class="tbl"><thead><tr><th>Tanggal</th><th>Kategori</th><th>Keterangan</th><th class="num">Jumlah</th><th></th></tr></thead>
+      <tbody>${L.map(k => `<tr style="${k.status === 'batal' ? 'opacity:.55' : ''}"><td style="white-space:nowrap">${tgl(k.tanggal)}${k.status === 'batal' ? '<small>dibatalkan</small>' : ''}</td>
+        <td>${bJenis(k.jenis)}<small>${esc(k.label_kategori)}</small></td>
+        <td>${esc(k.keterangan || '—')}<small>${esc(k.oleh)}</small></td>
+        <td class="num money ${k.jenis === 'masuk' ? 'ok' : 'bad'}">${nilai(k.jenis, k.jumlah)}</td>
+        <td class="act">${k.id_iuran ? '<small class="muted">iuran</small>' : `<button class="btn btn-line btn-sm" data-id="${esc(k.id_kas)}" type="button">Ubah</button>`}</td></tr>`).join('')}</tbody></table></div>`
+      : `<div class="empty">${data.length ? 'Tidak ada catatan kas yang cocok.' : 'Belum ada catatan kas pada periode ini. Klik “Catat Kas”.'}</div>`;
+    $$('#tb [data-id]', v).forEach(b => b.onclick = () => formKas(data.find(k => k.id_kas === b.dataset.id), reload));
+  };
+  $('#q', v).oninput = e => { q = e.target.value; draw(); };
+  $('#d1', v).onchange = () => reload().catch(er => toast(er.message, 'err'));
+  $('#d2', v).onchange = () => reload().catch(er => toast(er.message, 'err'));
+  draw();
+}
+
+async function tampilIuran(v) {
+  const periode = hariIni().slice(0, 7);
+  let data = await call('iuran_list', { periode });
+  const muat = async () => { data = await call('iuran_list', { periode: $('#bln', v).value || periode }); draw(); };
+  const draw = () => {
+    const lunas = data.rows.filter(r => r.status === 'lunas');
+    const belum = data.rows.filter(r => r.status !== 'lunas');
+    const terkumpul = lunas.reduce((n, r) => n + r.jumlah, 0);
+    const target = data.rows.reduce((n, r) => n + r.jumlah, 0);
+    const persen = target ? Math.round(terkumpul / target * 100) : 0;
+    $('#isi', v).innerHTML = `<div class="bar"><input type="month" id="bln" value="${esc(data.periode)}" aria-label="Periode iuran">
+        <button class="btn btn-line btn-sm" id="siap" type="button">Siapkan Tagihan</button>
+        <div class="chips" id="ch"></div><span class="muted" style="font-size:13px">Tagihan dibuat otomatis per warga yang ditandai <i>Ditagih iuran</i>.</span></div>
+      <div class="cards4" style="margin-bottom:16px">
+        <div class="card kpi"><small>Terbayar</small><b>${uang(terkumpul)}</b><div class="kemajuan"><i class="${persen >= 100 ? 'ok' : ''}" style="width:${Math.min(100, persen)}%"></i></div><small>${angka(lunas.length)} dari ${angka(data.rows.length)} warga</small></div>
+        <div class="card kpi ${belum.length ? 'warn' : ''}"><small>Belum bayar</small><b>${angka(belum.length)} <span class="muted">warga</span></b></div>
+        <div class="card kpi"><small>Tagihan</small><b>${angka(data.rows.length)} <span class="muted">baris</span></b></div>
+        <div class="card kpi"><small>Nilai tagihan</small><b>${uang(target)}</b></div></div>
+      <div id="tb"></div>`;
+    let st = 'semua';
+    const gambar = () => {
+      const cnt = k => k === 'semua' ? data.rows.length : data.rows.filter(r => r.status === k).length;
+      $('#ch', v).innerHTML = [['semua', 'Semua'], ['belum', 'Belum'], ['lunas', 'Lunas']].map(k =>
+        `<button class="chip ${k[0] === st ? 'on' : ''}" data-f="${k[0]}" type="button">${k[1]} (${cnt(k[0])})</button>`).join('');
+      $$('#ch .chip', v).forEach(c => c.onclick = () => { st = c.dataset.f; gambar(); });
+      const L = data.rows.filter(r => st === 'semua' || r.status === st);
+      $('#tb', v).innerHTML = L.length ? `<div class="tblwrap"><table class="tbl"><thead><tr><th>Warga</th><th>Alamat</th><th class="num">Tagihan</th><th>Status</th><th>Tgl bayar</th><th></th></tr></thead>
+        <tbody>${L.map(r => `<tr><td><b>${esc(r.nama_warga)}</b><small>${esc(r.id_warga)}</small></td><td>${esc(r.alamat || '—')}</td>
+          <td class="num money">${uang(r.jumlah)}</td><td>${bBayar(r.status)}${r.metode ? `<small>${esc(r.metode)} · ${esc(r.petugas)}</small>` : ''}</td>
+          <td style="white-space:nowrap">${r.tgl_bayar ? tgl(r.tgl_bayar) : '<span class="muted">—</span>'}</td>
+          <td class="act">${r.status === 'lunas'
+            ? (isAdmin() ? `<button class="btn btn-line btn-sm" data-batal="${esc(r.id_iuran)}" type="button">Batalkan</button>` : '')
+            : `<button class="btn btn-primary btn-sm" data-bayar="${esc(r.id_iuran)}" type="button">Terima</button>`}</td></tr>`).join('')}</tbody></table></div>`
+        : `<div class="empty">Belum ada tagihan untuk ${esc(data.label)}. Klik “Siapkan Tagihan” untuk membuatnya.</div>`;
+      $$('#tb [data-bayar]', v).forEach(b => b.onclick = () => bayarIuran(b.dataset.bayar, muat));
+      $$('#tb [data-batal]', v).forEach(b => b.onclick = async () => {
+        if (!await konfirm('Batalkan pembayaran iuran ini? Tagihan kembali berstatus Belum dan catatan kasnya ikut dibatalkan.', 'Batalkan')) return;
+        try { await call('iuran_batal', { id_iuran: b.dataset.batal }); toast('Pembayaran iuran dibatalkan.', 'ok'); await muat(); }
+        catch (er) { toast(er.message, 'err'); }
+      });
+    };
+    gambar();
+    $('#siap', v).onclick = async () => {
+      try {
+        const r = await busy($('#siap', v), () => call('iuran_siapkan', { periode: $('#bln', v).value || periode }));
+        toast(r.dibuat ? `${r.dibuat} tagihan ${r.label} dibuat.` : `Tagihan ${r.label} sudah lengkap.`, 'ok');
+        await muat();
+      } catch (er) { toast(er.message, 'err'); }
+    };
+    $('#bln', v).onchange = muat;
+  };
+  draw();
+}
+
+async function bayarIuran(id, after) {
+  try {
+    const r = await call('iuran_bayar', { id_iuran: id, metode: 'tunai' });
+    toast(`Iuran ${uang(r.jumlah)} diterima dan masuk kas.`, 'ok');
+    after && after();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+/* ============================================================
+ * FORM KAS (tambah / ubah)
+ * ============================================================ */
+async function formKas(row, after) {
+  const edit = !!row; row = row || {};
+  let jenis = row.jenis || 'masuk';
+  const m = openModal({ title: edit ? 'Ubah Catatan Kas' : 'Catat Kas', html: `<form id="f" class="stack">
+    <div class="chips" id="jn" role="group" aria-label="Jenis kas">
+      <button type="button" class="chip" data-j="masuk">+ Pemasukan</button>
+      <button type="button" class="chip" data-j="keluar">− Pengeluaran</button></div>
+    <div class="form2">
+      <label class="field"><span>Tanggal</span><input type="date" id="tg" value="${esc(row.tanggal || hariIni())}" max="${hariIni()}" required></label>
+      <label class="field"><span>Jumlah *</span><input type="number" id="jml" min="1" step="1" inputmode="numeric" value="${esc(row.jumlah || '')}" placeholder="0" required></label>
+      <label class="field full"><span>Kategori</span><select id="kat"></select></label>
+      <label class="field full"><span>Keterangan *</span><input id="ket" maxlength="150" value="${esc(row.keterangan || '')}" placeholder="mis. Honor petugas ronda" required></label>
+    </div>
+    <div class="mfoot"><span class="sp"></span><button type="button" class="btn btn-ghost" data-x>Batal</button><button class="btn btn-primary">${edit ? 'Simpan Perubahan' : 'Simpan'}</button></div></form>` });
+  const gambar = () => {
+    $$('#jn .chip', m.el).forEach(b => b.classList.toggle('on', b.dataset.j === jenis));
+    const pilih = String(row.kategori || (jenis === 'masuk' ? 'sumbangan' : 'kebersihan'));
+    m.$('#kat').innerHTML = Object.keys(KAS_KATEGORI)
+      .filter(k => jenis === 'masuk' ? ['sumbangan', 'lainnya'].includes(k) : k !== 'iuran')
+      .map(k => `<option value="${k}" ${k === pilih ? 'selected' : ''}>${esc(KAS_KATEGORI[k])}</option>`).join('');
+  };
+  $$('#jn .chip', m.el).forEach(b => b.onclick = () => { jenis = b.dataset.j; gambar(); });
+  gambar();
+  m.$('#f').onsubmit = async e => {
+    e.preventDefault();
+    const jml = Number(m.$('#jml').value);
+    if (!(jml > 0)) return toast('Jumlah harus lebih dari nol.', 'err');
+    try {
+      await busy($('.btn-primary', m.el), () => call('kas_simpan', {
+        id_kas: edit ? row.id_kas : '', tanggal: m.$('#tg').value, jenis,
+        kategori: m.$('#kat').value, jumlah: jml, keterangan: m.$('#ket').value
+      }));
+      m.close(); toast(edit ? 'Catatan kas diperbarui.' : 'Catatan kas tersimpan.', 'ok'); after && after();
+    } catch (er) { toast(er.message, 'err'); }
+  };
+  return m;
+}
+
+/* ============================================================
+ * SURAT PENGANTAR
+ * ============================================================ */
+function suratHtml(r) {
+  const c = S.cfg || {};
+  return `<div class="surat">
+    <div class="surat-kop"><b>${esc(c.nama_rt || 'RT / RW')}</b><span>${esc(c.wilayah || '')}</span></div>
+    <div class="surat-judul">SURAT PENGANTAR</div>
+    <div class="surat-no">Nomor: ${esc(r.no_surat)}</div>
+    <p>Yang bertanda tangan di bawah ini menerangkan dengan sebenarnya bahwa:</p>
+    <table><tr><td>Nama</td><td>: <b>${esc(r.nama_warga || r.nama || '')}</b></td></tr>
+      <tr><td>NIK</td><td>: ${esc(r.nik || '—')}</td></tr>
+      <tr><td>Alamat</td><td>: ${esc(r.alamat || '—')}</td></tr>
+      <tr><td>Pekerjaan</td><td>: ${esc(r.pekerjaan || '—')}</td></tr>
+      <tr><td>No. HP</td><td>: ${esc(r.telepon || '—')}</td></tr></table>
+    <p>adalah benar warga kami dan berkelakuan baik. Surat pengantar ini dibuat untuk keperluan <b>${esc(r.keperluan)}</b>${r.tujuan ? ` kepada <b>${esc(r.tujuan)}</b>` : ''}.</p>
+    <p>Demikian agar yang berkepentingan maklum.</p>
+    <div class="surat-ttd"><div class="ttd-isi"><span>${tgl(r.tanggal)}</span><br><span>Kepala RT</span><div class="gari"></div><b>${esc(c.kepala_rt || '………………………')}</b></div></div>
+  </div>`;
+}
+
+function cetakSurat(r) {
+  const m = openModal({ title: 'Surat Pengantar ' + r.no_surat, wide: true, html: suratHtml(r) +
+    `<div class="mfoot"><span class="sp"></span><button type="button" class="btn btn-ghost" data-x>Tutup</button><button type="button" class="btn btn-primary" id="pr">${ic('print')} Cetak</button></div>` });
+  const bersih = () => document.body.classList.remove('cetak-surat');
+  window.onafterprint = bersih;
+  m.$('#pr').onclick = () => { document.body.classList.add('cetak-surat'); window.print(); setTimeout(bersih, 1200); };
+  return m;
+}
+
+App.halaman.surat = async v => {
+  const [res, riwayat0] = await Promise.all([call('data_list', { modul: 'warga' }), call('surat_list', {})]);
+  const warga = res.rows.filter(w => w.status !== 'pindah');
+  let riwayat = riwayat0;
+  v.innerHTML = `<div class="page"><div class="head"><div><h2 class="t">Surat Pengantar</h2><p class="sub">Nomor urut otomatis, pratinjau, dan cetak langsung.</p></div></div>
+    <div class="card" style="margin-bottom:16px"><h4>Terbitkan surat baru</h4>
+      <form id="f" class="form2">
+        <label class="field"><span>Warga *</span><select id="wg" required><option value="">— pilih warga —</option>${warga.map(w => `<option value="${esc(w.id_warga)}">${esc(w.nama)} · ${esc(w.alamat)}</option>`).join('')}</select></label>
+        <label class="field"><span>Keperluan *</span><input id="kp" maxlength="200" required placeholder="mis. Pembukaan rekening bank"></label>
+        <label class="field full"><span>Tujuan <em>(opsional)</em></span><input id="tj" maxlength="120" placeholder="mis. Bank BRI Cabang Cileungsi"></label>
+        <div class="mfoot" style="grid-column:1/-1"><span class="sp"></span><button class="btn btn-primary">${ic('print')} Terbitkan &amp; Cetak</button></div>
+      </form></div>
+    <div class="card"><h4>Riwayat surat terbit (${riwayat.length})</h4><div id="tb"></div></div></div>`;
+
+  const gambar = () => {
+    $('#tb', v).innerHTML = riwayat.length ? `<div class="tblwrap"><table class="tbl"><thead><tr><th>No. Surat</th><th>Tanggal</th><th>Warga</th><th>Keperluan</th><th></th></tr></thead>
+      <tbody>${riwayat.map(r => `<tr><td><b>${esc(r.no_surat)}</b></td><td style="white-space:nowrap">${tgl(r.tanggal)}</td>
+        <td>${esc(r.nama_warga)}<small>${esc(r.alamat || '')}</small></td>
+        <td>${esc(r.keperluan)}${r.tujuan ? `<small>ke ${esc(r.tujuan)}</small>` : ''}<small>${esc(r.diterbitkan_oleh)}</small></td>
+        <td class="act"><button class="btn btn-line btn-sm" data-cetak="${esc(r.id_surat)}" type="button">Cetak</button></td></tr>`).join('')}</tbody></table></div>`
+      : '<div class="empty">Belum ada surat terbit. Isi formulir di atas untuk membuat surat pertama.</div>';
+    $$('#tb [data-cetak]', v).forEach(b => b.onclick = () => cetakSurat(riwayat.find(r => r.id_surat === b.dataset.cetak)));
+  };
+  gambar();
+
+  $('#f', v).onsubmit = async e => {
+    e.preventDefault();
+    try {
+      const r = await busy($('.btn-primary', v), () => call('surat_terbit', {
+        id_warga: $('#wg', v).value, keperluan: $('#kp', v).value, tujuan: $('#tj', v).value
+      }));
+      riwayat = await call('surat_list', {});
+      gambar();
+      $('#wg', v).value = ''; $('#kp', v).value = ''; $('#tj', v).value = '';
+      toast(`Surat ${r.no_surat} diterbitkan.`, 'ok');
+      cetakSurat(Object.assign({}, r, r.warga || {}));
+    } catch (er) { toast(er.message, 'err'); }
+  };
+};
+
+/* ============================================================
+ * LAPORAN
+ * ============================================================ */
+App.halaman.laporan = async v => {
+  const awal = hariIni().slice(0, 8) + '01';
+  let d = null;
+  v.innerHTML = `<div class="page"><div class="head"><div><h2 class="t">Laporan</h2><p class="sub">Kas, rekap iuran, pengumuman, dan surat dalam satu periode.</p></div>
+    <div style="display:flex;gap:8px"><button class="btn btn-line" id="csv" type="button">${ic('download')} CSV</button><button class="btn btn-line" id="prt" type="button">${ic('print')} Cetak</button></div></div>
+    <div class="bar"><input type="date" id="d1" value="${awal}" aria-label="Dari tanggal"><input type="date" id="d2" value="${hariIni()}" aria-label="Sampai tanggal">
+    <button class="btn btn-primary btn-sm" id="go" type="button">Tampilkan</button></div><div id="isi"></div></div>`;
+
+  const muat = async () => {
+    $('#isi', v).innerHTML = '<div class="boot"><div class="spin"></div></div>';
+    try { d = await call('laporan', { dari: $('#d1', v).value, sampai: $('#d2', v).value }); }
+    catch (e) { d = null; $('#isi', v).innerHTML = `<div class="alert">${esc(e.message)}</div>`; return; }
+    $('#isi', v).innerHTML = `<p class="sub" style="margin-bottom:14px">Periode <b>${tgl(d.dari)}</b> s.d. <b>${tgl(d.sampai)}</b></p>
+      <div class="cards4" style="margin-bottom:16px">
+        <div class="card kpi"><small>Pemasukan kas</small><b>${uang(d.kas.masuk)}</b></div>
+        <div class="card kpi"><small>Pengeluaran kas</small><b>${uang(d.kas.keluar)}</b></div>
+        <div class="card kpi"><small>Saldo kas periode</small><b>${uang(d.kas.saldo)}</b></div>
+        <div class="card kpi"><small>Iuran terkumpul</small><b>${uang(d.iuran_total.nominal)}</b></div></div>
+      ${d.harian.length > 1 ? `<div class="card" style="margin-bottom:16px"><h4>Arus kas harian</h4>${grafik(d.harian, 'masuk', 'keluar', 'Masuk', 'Keluar')}</div>` : ''}
+      <div class="two" style="margin-bottom:16px">
+        <div class="card"><h4>Rekap iuran per bulan</h4>${d.iuran.length ? `<div class="tblwrap"><table class="tbl"><thead><tr><th>Periode</th><th class="num">Tagihan</th><th class="num">Lunas</th><th class="num">Belum</th><th class="num">Terbayar</th></tr></thead>
+          <tbody>${d.iuran.map(r => `<tr><td><b>${esc(r.label)}</b></td><td class="num">${angka(r.tagihan)}</td><td class="num">${angka(r.lunas)}</td>
+            <td class="num">${angka(r.belum)}</td><td class="num money">${uang(r.nominal)}</td></tr>`).join('')}</tbody>
+          <tfoot><tr><td>Total</td><td class="num">${angka(d.iuran_total.tagihan)}</td><td class="num">${angka(d.iuran_total.lunas)}</td><td class="num">${angka(d.iuran_total.belum)}</td><td class="num">${uang(d.iuran_total.nominal)}</td></tr></tfoot></table></div>`
+          : '<div class="empty">Tidak ada tagihan iuran pada periode ini.</div>'}</div>
+        <div class="card"><h4>Pengeluaran &amp; pemasukan per kategori</h4>${d.kas.kategori.length ? `<div class="tblwrap"><table class="tbl"><thead><tr><th>Kategori</th><th class="num">Masuk</th><th class="num">Keluar</th></tr></thead>
+          <tbody>${d.kas.kategori.map(k => `<tr><td>${esc(k.nama)}</td><td class="num money ${k.masuk ? 'ok' : ''}">${k.masuk ? uang(k.masuk) : '—'}</td>
+            <td class="num money ${k.keluar ? 'bad' : ''}">${k.keluar ? uang(k.keluar) : '—'}</td></tr>`).join('')}</tbody>
+          <tfoot><tr><td>Total</td><td class="num">${uang(d.kas.masuk)}</td><td class="num">${uang(d.kas.keluar)}</td></tr></tfoot></table></div>`
+          : '<div class="empty">Tidak ada catatan kas pada periode ini.</div>'}</div></div>
+      <div class="info">Surat pengantar terbit: <b>${angka(d.surat)}</b> · Warga aktif: <b>${angka(d.warga)}</b></div>`;
+  };
+  $('#go', v).onclick = muat;
+  $('#prt', v).onclick = () => window.print();
+  $('#csv', v).onclick = () => {
+    if (!d) return;
+    const rows = [['LAPORAN KAS & IURAN — ' + S.brand.nama], ['Periode', d.dari, 's.d.', d.sampai], [],
+      ['KAS PER KATEGORI'], ['Kategori', 'Masuk', 'Keluar']]
+      .concat(d.kas.kategori.map(k => [k.nama, k.masuk, k.keluar]))
+      .concat([['TOTAL', d.kas.masuk, d.kas.keluar]], [],
+        ['REKAP IURAN PER BULAN'], ['Periode', 'Tagihan', 'Lunas', 'Belum', 'Nominal terbayar'])
+      .concat(d.iuran.map(r => [r.label, r.tagihan, r.lunas, r.belum, r.nominal]))
+      .concat([[ 'TOTAL', d.iuran_total.tagihan, d.iuran_total.lunas, d.iuran_total.belum, d.iuran_total.nominal]], [],
+        ['Surat pengantar terbit', d.surat], ['Warga aktif', d.warga]);
+    unduhCsv(`Laporan ${S.brand.nama} ${d.dari} s.d. ${d.sampai}`, rows);
+  };
+  await muat();
+};
+
+/* ============================================================
+ * KARTU MODUL (baris ke-3)
+ * ============================================================ */
+App.kartuInfo.pengumuman = p => {
+  const kls = p.kategori === 'peringatan' ? 'warn' : p.kategori === 'iuran' ? 'no' : 'ok';
+  return `<div class="stock ${kls}">${p.tanggal ? tgl(p.tanggal) : 'tanpa tanggal'} · ${esc(KAT_PENGUMUMAN[p.kategori] || p.kategori)}</div>`;
+};
+
+})();
+</script>

@@ -1,0 +1,1010 @@
+<script>
+/* ============================================================
+ *  JS INTI — util, tema, media, wizard, login, shell, CRUD generik,
+ *  pengguna, pengaturan (umum, tampilan, data & backup, log).
+ *  Halaman khusus aplikasi ada di JsHalaman (App.halaman.<kunci>).
+ * ============================================================ */
+window.App = (function () {
+'use strict';
+
+/* ---------- util ---------- */
+const $ = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const angka = n => (Number(n) || 0).toLocaleString('id-ID');
+const uang = n => ((S.cfg && S.cfg.satuan_uang) || 'Rp') + (Number(n) || 0).toLocaleString('id-ID');
+const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const tgl = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? (+m[3]) + ' ' + BLN[+m[2] - 1] + ' ' + m[1] : '—'; };
+const tglJam = s => { const m = String(s || '').match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/); return m ? tgl(m[1]) + ' ' + m[2] : tgl(s); };
+const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const hariIni = () => iso(new Date());
+const geserHari = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return iso(d); };
+const mem = {};
+const store = {
+  get(k) { try { return sessionStorage.getItem(k); } catch (e) { return mem[k] || null; } },
+  set(k, v) { try { sessionStorage.setItem(k, v); } catch (e) { mem[k] = v; } },
+  del(k) { try { sessionStorage.removeItem(k); } catch (e) { delete mem[k]; } }
+};
+const S = { token: store.get('tk') || '', user: null, cfg: null, app: null, modul: {}, menu: [], brand: null, page: '', boot: null };
+const root = () => $('#root');
+const halaman = {};       // diisi JsHalaman: App.halaman.beranda = async v => {...}
+const kartuInfo = {};     // opsional: App.kartuInfo.<modul> = row => html (baris ke-3 kartu)
+const aksiAkun = {};      // opsional: App.aksiAkun.<kunci> = () => {...} untuk item kustom MENU_AKUN
+
+/* ---------- ikon ---------- */
+const P = {
+  home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',
+  box: '<path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/>',
+  swap: '<path d="M7 4L3 8l4 4"/><path d="M3 8h14"/><path d="M17 20l4-4-4-4"/><path d="M21 16H7"/>',
+  tag: '<path d="M3 12V3h9l9 9-9 9-9-9z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  users: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6"/><path d="M16 4a4 4 0 010 8M22 21c0-3-2-5-5-6"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+  book: '<path d="M3 5c3-1.5 6-1.5 9 .8 3-2.3 6-2.3 9-.8v14c-3-1.5-6-1.5-9 .8-3-2.3-6-2.3-9-.8z"/><path d="M12 6v14"/>',
+  cart: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.5 12h12L22 7H6"/>',
+  cup: '<path d="M4 8h13v6a5 5 0 01-5 5H9a5 5 0 01-5-5z"/><path d="M17 10h2a2 2 0 010 4h-2"/><path d="M8 3v2M12 3v2"/>',
+  bed: '<path d="M3 18V6M3 14h18v4M21 14v-3a3 3 0 00-3-3h-7v6"/><circle cx="7" cy="10" r="2"/>',
+  med: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/>',
+  shirt: '<path d="M8 3L3 6l2 4 3-1v12h8V9l3 1 2-4-5-3a4 4 0 01-8 0z"/>',
+  task: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12l3 3 5-6"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  wallet: '<rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18M16 15h2"/><path d="M6 6l9-3 2 3"/>',
+  wrench: '<path d="M14.5 6.5a4 4 0 005 5L12 19a2.1 2.1 0 01-3-3z"/><path d="M14.5 6.5L17 4l3 3-2.5 2.5"/>',
+  food: '<path d="M4 3v8a3 3 0 003 3v7M7 3v6M10 3v8a3 3 0 01-3 3"/><path d="M17 21V3c-2 0-4 3-4 8h4"/>',
+  door: '<path d="M5 21V4a1 1 0 011-1h12a1 1 0 011 1v17M3 21h18"/><circle cx="15" cy="12" r="1"/>',
+  db: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+  palette: '<path d="M12 3a9 9 0 100 18c1 0 1.5-.8 1.5-1.6 0-1.2-1-1.4-1-2.4 0-.8.7-1.5 1.5-1.5H17a4 4 0 004-4c0-4.7-4-8.5-9-8.5z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  l: '<path d="M15 5l-7 7 7 7"/>', r: '<path d="M9 5l7 7-7 7"/>',
+  upload: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>',
+  download: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>',
+  print: '<path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M7 14h10v7H7z"/>',
+  ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>',
+  moon: '<path d="M20 14.5A8 8 0 119.5 4a6.5 6.5 0 0010.5 10.5z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  out: '<path d="M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3"/><path d="M10 17l-5-5 5-5M5 12h11"/>',
+  chev: '<path d="M6 9l6 6 6-6"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>'
+};
+const ic = (n, sz) => `<svg ${sz ? `width="${sz}" height="${sz}"` : ''} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || P.box}</svg>`;
+const brandHtml = (b, tag) => {
+  b = b || S.brand || {};
+  const art = b.logo ? `<img src="${esc(b.logo)}" alt="">` : ic(b.ikon || (S.app && S.app.ikon) || 'box');
+  return `<${tag || 'span'} class="brand" ${tag === 'a' ? 'href="#/beranda" data-p="beranda"' : ''}>${art}<span>${esc(b.nama || 'Aplikasi')}</span></${tag || 'span'}>`;
+};
+
+/* ---------- tema warna ---------- */
+const PRESET = [
+  ['Kopi', '#a9795a', '#d8c7bc'], ['Laut', '#2f7fb0', '#cddfea'], ['Hutan', '#3d7a5a', '#d2e3d6'], ['Senja', '#c2573a', '#efd8cc'],
+  ['Anggur', '#7a4a8c', '#ddd0e4'], ['Grafit', '#3f4a5a', '#d5d9de'], ['Mawar', '#c0466e', '#f0d6df'], ['Emas', '#a8811a', '#ece2c4']
+];
+const okHex = h => /^#[0-9a-f]{6}$/i.test(String(h || ''));
+const h2r = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const r2h = a => '#' + a.map(x => Math.round(Math.max(0, Math.min(255, x))).toString(16).padStart(2, '0')).join('');
+const mix = (a, b, t) => { const A = h2r(a), B = h2r(b); return r2h(A.map((x, i) => x + (B[i] - x) * t)); };
+const lum = h => { const c = h2r(h).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+let mq = null;
+/** Mode terang/gelap pilihan perangkat ini (menu akun > Mode gelap). Hanya kenyamanan per perangkat. */
+const kunciMode = () => 'mode_' + ((S.app && S.app.kode) || 'app');
+const modeLokal = {
+  get() { try { return localStorage.getItem(kunciMode()) || ''; } catch (e) { return ''; } },
+  set(v) { try { if (v) localStorage.setItem(kunciMode(), v); else localStorage.removeItem(kunciMode()); } catch (e) {} }
+};
+/** pratinjau=true: abaikan pilihan mode perangkat (wizard & pratinjau di Pengaturan). */
+function tema(t, pratinjau) {
+  t = t || {};
+  const p = okHex(t.primer) ? t.primer : '#a9795a', bg = okHex(t.latar) ? t.latar : '#d8c7bc';
+  let mode = (!pratinjau && S.user && modeLokal.get()) || t.mode || 'terang';
+  if (mode === 'otomatis') {
+    mq = mq || (window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null);
+    mode = mq && mq.matches ? 'gelap' : 'terang';
+    if (mq && !mq._pasang) { mq._pasang = 1; mq.addEventListener && mq.addEventListener('change', () => S.brand && tema(S.brand.tema)); }
+  }
+  const el = document.documentElement, gelap = mode === 'gelap';
+  el.dataset.mode = mode;
+  const pd = gelap && lum(p) < .1 ? mix(p, '#ffffff', .3) : p;
+  const v = {
+    '--pri-d': pd, '--pri': mix(pd, '#ffffff', .2), '--pri-dd': mix(pd, '#000000', .14),
+    '--pri-l': gelap ? mix(pd, '#1c1a19', .62) : mix(pd, '#ffffff', .82),
+    '--pri-ll': gelap ? mix(pd, '#1c1a19', .84) : mix(pd, '#ffffff', .93),
+    '--on-pri': lum(pd) > .42 ? '#141210' : '#ffffff',
+    '--bg': gelap ? mix(bg, '#000000', .8) : bg
+  };
+  Object.keys(v).forEach(k => el.style.setProperty(k, v[k]));
+}
+
+/* ---------- notifikasi, modal, panggilan server ---------- */
+function toast(msg, type) {
+  const t = document.createElement('div');
+  t.className = 'toast ' + (type || '');
+  t.textContent = msg;
+  $('#toasts').appendChild(t);
+  setTimeout(() => t.remove(), type === 'err' ? 6500 : 3500);
+}
+
+function call(aksi, p) {
+  return new Promise((res, rej) => {
+    google.script.run
+      .withSuccessHandler(r => {
+        if (r && r.ok) return res(r.data);
+        const m = (r && r.error) || 'Terjadi kesalahan.';
+        if (m === 'SESI_HABIS') { lokalKeluar(true); return rej(new Error('Sesi berakhir, silakan masuk lagi.')); }
+        rej(new Error(m));
+      })
+      .withFailureHandler(e => rej(new Error((e && e.message) || 'Gagal menghubungi server.')))
+      .api(aksi, S.token, p || {});
+  });
+}
+
+function openModal({ title, html, wide }) {
+  const back = document.createElement('div');
+  back.className = 'mback';
+  back.innerHTML = `<div class="modal${wide ? ' wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="mhead"><h3>${esc(title)}</h3><button class="x" type="button" aria-label="Tutup">×</button></div><div class="mbody">${html}</div></div>`;
+  document.body.appendChild(back);
+  const onk = e => { if (e.key === 'Escape') close(); };
+  const close = () => { back.remove(); document.removeEventListener('keydown', onk); };
+  document.addEventListener('keydown', onk);
+  back.addEventListener('mousedown', e => { if (e.target === back) close(); });
+  $('.x', back).onclick = close;
+  $$('[data-x]', back).forEach(b => b.onclick = close);
+  const f = $('input:not([type=hidden]):not([type=file]):not([readonly]),select,textarea', back); if (f) f.focus();
+  return { el: back, close, $: s => $(s, back), $$: s => $$(s, back) };
+}
+
+function konfirm(msg, label, kelas) {
+  return new Promise(res => {
+    const m = openModal({ title: 'Konfirmasi', html: `<p>${esc(msg)}</p><div class="mfoot"><span class="sp"></span><button class="btn btn-ghost" data-x type="button">Batal</button><button class="btn ${kelas || 'btn-danger'}" id="ok" type="button">${esc(label || 'Ya, lanjutkan')}</button></div>` });
+    let done = false;
+    m.$('#ok').onclick = () => { done = true; m.close(); res(true); };
+    const obs = new MutationObserver(() => { if (!document.body.contains(m.el)) { obs.disconnect(); if (!done) res(false); } });
+    obs.observe(document.body, { childList: true });
+  });
+}
+
+async function busy(btn, fn) {
+  const t = btn.innerHTML; btn.disabled = true; btn.textContent = 'Memproses…';
+  try { return await fn(); } finally { btn.disabled = false; btn.innerHTML = t; }
+}
+function fdata(form) { return Object.fromEntries(new FormData(form)); }
+function hue(s) { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; }
+function inisial(s) { return String(s || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase(); }
+
+/** Unduh CSV (dibuka Excel/Sheets). rows = array of array. */
+function unduhCsv(nama, rows) {
+  const csv = '﻿' + rows.map(r => r.map(v => { const s = String(v == null ? '' : v); return /[",;\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = nama.replace(/[^\w\- ]+/g, '_') + '.csv';
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+/* ---------- media (gambar base64 dari spreadsheet) ---------- */
+const Media = (() => {
+  const cache = new Map(), tunggu = new Map(), antri = new Set(); let tm = null;
+  function get(id) {
+    if (!id) return Promise.resolve('');
+    if (String(id).indexOf('data:') === 0) return Promise.resolve(id);
+    if (cache.has(id)) return Promise.resolve(cache.get(id));
+    if (tunggu.has(id)) return tunggu.get(id).p;
+    let res; const p = new Promise(r => res = r);
+    tunggu.set(id, { p, res }); antri.add(id);
+    if (!tm) tm = setTimeout(flush, 15);
+    return p;
+  }
+  async function flush() {
+    tm = null;
+    const ids = [...antri]; antri.clear();
+    for (let i = 0; i < ids.length; i += 15) {
+      const part = ids.slice(i, i + 15);
+      let r = {};
+      try { r = await call('media_get', { ids: part }); } catch (e) {}
+      part.forEach(id => { const v = r[id] || ''; cache.set(id, v); const w = tunggu.get(id); if (w) { w.res(v); tunggu.delete(id); } });
+    }
+  }
+  function isi(el) {
+    $$('img[data-media]', el).forEach(img => {
+      const id = img.dataset.media; img.removeAttribute('data-media');
+      get(id).then(u => { if (u) { img.src = u; img.hidden = false; } else img.remove(); });
+    });
+  }
+  return { get, isi, put: (id, u) => cache.set(id, u) };
+})();
+
+/** Baca file gambar → kecilkan via canvas → dataURL. logo:true mempertahankan transparansi. */
+function bacaGambar(file, o) {
+  o = o || {};
+  const maks = o.maks || 800, kualitas = o.kualitas || .82;
+  return new Promise((res, rej) => {
+    if (!/^image\//.test(file.type)) return rej(new Error('File harus berupa gambar.'));
+    const fr = new FileReader();
+    fr.onerror = () => rej(new Error('Gagal membaca file.'));
+    fr.onload = () => {
+      const src = fr.result;
+      if (file.type === 'image/svg+xml') return src.length > 300000 ? rej(new Error('SVG terlalu besar (maks ±220 KB).')) : res(src);
+      const img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, maks / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * k)), h = Math.max(1, Math.round(img.height * k));
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const g = c.getContext('2d');
+        if (!o.logo) { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); }
+        g.drawImage(img, 0, 0, w, h);
+        let out = o.logo ? c.toDataURL('image/webp', .9) : c.toDataURL('image/jpeg', kualitas);
+        if (o.logo && out.indexOf('data:image/webp') !== 0) out = c.toDataURL('image/png');
+        if (out.length > 1400000) return rej(new Error('Gambar masih terlalu besar setelah dikecilkan. Pakai gambar yang lebih kecil.'));
+        res(out);
+      };
+      img.onerror = () => rej(new Error('Format gambar tidak dikenali.'));
+      img.src = src;
+    };
+    fr.readAsDataURL(file);
+  });
+}
+
+/** Widget pemilih gambar. Nilai input tersembunyi: id media lama | dataURL baru | '' (hapus). */
+function imgPickHtml(name, val, o) {
+  o = o || {};
+  const pv = val ? (String(val).indexOf('data:') === 0 ? `<img src="${esc(val)}" alt="">` : `<img data-media="${esc(val)}" alt="" hidden>`) : 'Belum ada gambar';
+  return `<div class="imgpick ${o.wide ? 'wide' : ''}" data-ip data-maks="${o.maks || 800}" data-logo="${o.logo ? 1 : ''}">
+    <div class="pv">${pv}</div>
+    <div><div class="acts"><label class="btn btn-line btn-sm">${ic('upload')} Pilih gambar<input type="file" accept="image/*" hidden></label><button type="button" class="btn btn-ghost btn-sm" data-ipdel>Hapus</button></div>
+    <small class="muted">${esc(o.ket || 'JPG/PNG/WEBP — otomatis dikecilkan, disimpan di spreadsheet.')}</small></div>
+    <input type="hidden" name="${esc(name)}" value="${esc(val || '')}"></div>`;
+}
+function pasangImgPick(el) {
+  $$('[data-ip]', el).forEach(w => {
+    const inp = $('input[type=hidden]', w), pv = $('.pv', w), f = $('input[type=file]', w);
+    const ubah = () => inp.dispatchEvent(new Event('change', { bubbles: true }));
+    f.onchange = async () => {
+      const file = f.files[0]; if (!file) return;
+      try {
+        const d = await bacaGambar(file, { maks: +w.dataset.maks, logo: !!w.dataset.logo });
+        inp.value = d; pv.innerHTML = `<img src="${d}" alt="">`; ubah();
+      } catch (e) { toast(e.message, 'err'); }
+      f.value = '';
+    };
+    $('[data-ipdel]', w).onclick = () => { inp.value = ''; pv.textContent = 'Belum ada gambar'; ubah(); };
+  });
+  Media.isi(el);
+}
+
+/* ---------- field dari definisi (pengaturan & formulir) ---------- */
+const opsiList = f => (f.opsi || []).map(x => Array.isArray(x) ? x : [x, x]);
+function kontrol(f, val, attr) {
+  const v = val == null ? '' : val;
+  switch (f.t) {
+    case 'paragraf': return `<textarea ${attr} maxlength="${f.maks || 2000}">${esc(v)}</textarea>`;
+    case 'angka': return `<input type="number" step="any" ${f.min != null ? `min="${f.min}"` : ''} ${f.max != null ? `max="${f.max}"` : ''} ${attr} value="${esc(v)}">`;
+    case 'uang': return `<input type="number" step="1" min="0" inputmode="numeric" ${attr} value="${esc(v)}">`;
+    case 'tanggal': return `<input type="date" ${attr} value="${esc(v)}">`;
+    case 'email': return `<input type="email" ${attr} value="${esc(v)}">`;
+    case 'telepon': return `<input type="tel" inputmode="tel" ${attr} value="${esc(v)}">`;
+    case 'pilihan': return `<select ${attr}>${f.wajib || f.awal !== undefined ? '' : '<option value="">—</option>'}${opsiList(f).map(o => `<option value="${esc(o[0])}" ${String(o[0]) === String(v) ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`;
+    case 'ya_tidak': return `<select ${attr}><option value="ya" ${v === 'ya' ? 'selected' : ''}>Ya</option><option value="tidak" ${v !== 'ya' ? 'selected' : ''}>Tidak</option></select>`;
+    case 'warna': return `<div class="colorrow"><input type="color" value="${esc(okHex(v) ? v : '#888888')}" data-pair><input ${attr} value="${esc(v)}" maxlength="7" pattern="#[0-9a-fA-F]{6}"></div>`;
+    default: return `<input ${attr} maxlength="${f.maks || 200}" value="${esc(v)}">`;
+  }
+}
+function fieldHtml(f, val, attr, extraKelas) {
+  return `<label class="field ${extraKelas || ''}"><span>${esc(f.l || f.k)}${f.wajib ? ' *' : ''}</span>${kontrol(f, val, attr)}${f.ket ? `<small>${esc(f.ket)}</small>` : ''}</label>`;
+}
+function pasangWarna(el) {
+  $$('[data-pair]', el).forEach(c => { const t = c.nextElementSibling; c.oninput = () => { t.value = c.value; t.dispatchEvent(new Event('input', { bubbles: true })); }; t.addEventListener('input', () => { if (okHex(t.value)) c.value = t.value; }); });
+}
+
+/* ============================================================
+ * BOOT
+ * ============================================================ */
+/* ---------- sampul (hero) beranda: gambar, judul, teks bisa diubah admin ---------- */
+/** Judul & teks sampul: pengaturan admin › APP.hero di Konfigurasi › nama/tagline aplikasi. */
+function heroTeks() {
+  const H = (S.app && S.app.hero) || {}, c = S.cfg || {};
+  return { judul: c.hero_judul || H.judul || S.brand.nama, lead: c.hero_teks || H.lead || S.brand.tagline || '' };
+}
+/** Isi kotak .art: gambar sampul dari spreadsheet (bila ada) atau ilustrasi bawaan, plus tombol ubah untuk admin. */
+function heroArt(svg) {
+  const isi = S.cfg && S.cfg.hero_media ? `<img data-media="${esc(S.cfg.hero_media)}" alt="" hidden>` : (svg || `<div class="art-kosong">${ic((S.app && S.app.ikon) || 'box', 64)}</div>`);
+  return isi + (isAdmin() ? `<button type="button" class="hero-ubah noprint" data-ubah-hero>${ic('palette', 14)} Ubah sampul</button>` : '');
+}
+/** Pasang tombol "Ubah sampul" (panggil setelah innerHTML beranda diisi). */
+function pasangHero(v) { $$('[data-ubah-hero]', v).forEach(b => b.onclick = ubahHero); }
+
+function ubahHero() {
+  const c = S.cfg, H = (S.app && S.app.hero) || {};
+  const m = openModal({ title: 'Ubah sampul beranda', wide: true, html: `<form class="stack" id="f">
+    <div class="field"><span>Gambar sampul <em>(landscape, mis. foto toko/gudang; kosongkan untuk ilustrasi bawaan)</em></span>${imgPickHtml('hero_media', c.hero_media, { wide: 1, maks: 1400 })}</div>
+    <label class="field"><span>Judul <em>(kosongkan untuk teks bawaan)</em></span><input name="hero_judul" maxlength="80" value="${esc(c.hero_judul || '')}" placeholder="${esc(H.judul || S.brand.nama)}"></label>
+    <label class="field"><span>Teks pengantar</span><textarea name="hero_teks" maxlength="240" rows="3" placeholder="${esc(H.lead || S.brand.tagline || '')}">${esc(c.hero_teks || '')}</textarea></label>
+    <div class="mfoot"><span class="sp"></span><button type="button" class="btn btn-ghost" data-x>Batal</button><button class="btn btn-primary">Simpan Sampul</button></div></form>` });
+  pasangImgPick(m.el); Media.isi(m.el);
+  m.$('#f').onsubmit = async e => {
+    e.preventDefault();
+    const val = fdata(e.target);
+    try {
+      const r = await busy($('.btn-primary', m.el), () => call('pengaturan_simpan', { nilai: { hero_media: val.hero_media, hero_judul: val.hero_judul, hero_teks: val.hero_teks } }));
+      if (val.hero_media.indexOf('data:') === 0 && r.cfg.hero_media) Media.put(r.cfg.hero_media, val.hero_media);
+      S.cfg = r.cfg; m.close(); toast('Sampul beranda diperbarui.', 'ok');
+      if (S.page === 'beranda') nav('beranda');
+    } catch (er) { toast(er.message, 'err'); }
+  };
+}
+
+/**
+ * Tabel ramah HP: setiap <td> diberi data-l = judul kolomnya, lalu di layar ≤640px CSS menampilkan
+ * tiap baris sebagai kartu (label kiri, nilai kanan). Otomatis untuk semua table.tbl; opt-out: class="tbl tetap".
+ */
+function labelTabel(el) {
+  $$('table.tbl:not(.tetap)', el).forEach(t => {
+    const hd = [];
+    $$('thead tr:last-child th', t).forEach(th => { for (let i = 0; i < (th.colSpan || 1); i++) hd.push(th.textContent.trim()); });
+    if (!hd.length) return;
+    t.classList.add('hp');
+    $$('tbody tr, tfoot tr', t).forEach(tr => {
+      let c = 0;
+      [...tr.cells].forEach(td => {
+        if (!td.hasAttribute('data-l')) td.setAttribute('data-l', (td.colSpan || 1) > 1 || td.tagName === 'TH' ? '' : (hd[c] || ''));
+        c += td.colSpan || 1;
+      });
+    });
+  });
+}
+let _lbl = 0;
+const amatiTabel = () => new MutationObserver(() => { if (!_lbl) _lbl = requestAnimationFrame(() => { _lbl = 0; labelTabel(document); }); })
+  .observe(document.body, { childList: true, subtree: true });
+
+function mulai() {
+  amatiTabel();
+  google.script.run
+    .withSuccessHandler(b => {
+      S.boot = b; S.brand = b; tema(b.tema);
+      if (!b.terpasang) return wizard();
+      if (S.token) call('me').then(masuk).catch(() => { store.del('tk'); S.token = ''; login(); });
+      else login();
+    })
+    .withFailureHandler(e => { root().innerHTML = `<div class="center"><div class="authcard"><h2>Gagal memuat</h2><p class="sub">${esc(e.message)}</p></div></div>`; })
+    .boot();
+}
+
+function masuk(d) {
+  if (d.token) { S.token = d.token; store.set('tk', d.token); }
+  S.user = d.user; S.cfg = d.cfg; S.app = d.app; S.modul = d.modul; S.menu = d.menu; S.menuAkun = d.menuAkun;
+  if (d.brand) S.brand = d.brand;
+  S.brand = Object.assign({}, S.brand, { nama: d.cfg.nama_aplikasi, tagline: d.cfg.tagline, ikon: d.app.ikon, tema: { primer: d.cfg.tema_primer, latar: d.cfg.tema_latar, mode: d.cfg.tema_mode } });
+  tema(S.brand.tema);
+  app();
+}
+
+function lokalKeluar(tampil) {
+  store.del('tk'); S.token = ''; S.user = null;
+  login();
+  if (tampil) toast('Sesi berakhir, silakan masuk lagi.', 'err');
+}
+
+/* ============================================================
+ * WIZARD PEMASANGAN
+ * ============================================================ */
+function wizard() {
+  const B = S.boot, defApp = B.pengaturanApp || [];
+  const W = {
+    step: 0, err: '',
+    d: { nama: '', tagline: B.tagline || '', mode: 'baru', url: '', primer: B.tema.primer, latar: B.tema.latar, tmode: B.tema.mode || 'terang', logo: '', au: '', an: '', ap: '', ap2: '', contoh: true },
+    a: Object.fromEntries(defApp.map(d => [d.k, d.awal == null ? '' : String(d.awal)]))
+  };
+  const NAMA = ['Mulai', 'Identitas', 'Tampilan', 'Akun admin'].concat(defApp.length ? ['Aturan'] : [], ['Pasang']);
+  const idx = n => NAMA.indexOf(n);
+  const brandNow = () => ({ nama: W.d.nama || B.nama, logo: W.d.logo, ikon: B.ikon });
+
+  function frame(body, foot) {
+    root().innerHTML = `<div class="center"><div class="wz">
+      <div class="wz-top">${brandHtml(brandNow())}<div class="steps">${NAMA.map((n, i) => `<i class="${i <= W.step ? 'on' : ''}"></i>`).join('')}</div><div class="steps-l">Langkah ${W.step + 1} dari ${NAMA.length} · ${NAMA[W.step]}</div></div>
+      <div class="wz-body">${body}${W.err ? `<div class="alert" role="alert">${esc(W.err)}</div>` : ''}</div>
+      <div class="wz-foot">${foot}</div></div></div>`;
+  }
+  const bind = () => {
+    $$('[data-k]').forEach(el => {
+      const k = el.dataset.k;
+      const ev = el.type === 'checkbox' || el.type === 'radio' || el.tagName === 'SELECT' || el.type === 'hidden' ? 'change' : 'input';
+      el.addEventListener(ev, () => {
+        W.d[k] = el.type === 'checkbox' ? el.checked : el.value;
+        if (k === 'mode') render();
+        if (['primer', 'latar', 'tmode'].includes(k)) { tema({ primer: W.d.primer, latar: W.d.latar, mode: W.d.tmode }, true); }
+        if (k === 'logo') { const b = $('.wz-top .brand'); if (b) b.outerHTML = brandHtml(brandNow()); }
+      });
+    });
+    $$('[data-a]').forEach(el => el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => { W.a[el.dataset.a] = el.value; }));
+    pasangWarna(root());
+  };
+  const nav = (back, label) => `${back ? '<button class="btn btn-ghost" id="bk" type="button">Kembali</button>' : ''}<span class="sp"></span><button class="btn btn-primary" id="nx" type="button">${label || 'Lanjut'}</button>`;
+  const go = (i, validate) => {
+    if (validate) { const e = validate(); if (e) { W.err = e; return render(); } }
+    W.err = ''; W.step = i; render();
+  };
+
+  function render() {
+    const d = W.d, n = NAMA[W.step];
+    if (n === 'Mulai') {
+      frame(`<h2>Selamat datang 👋</h2><p class="sub">Pemasangan ini hanya sekali. Semua disiapkan otomatis — tanpa perlu mengedit spreadsheet secara manual.</p>
+        <div class="feat">${(B.app.fitur || []).map((f, i) => `<div><b>${i + 1} · ${esc(f[0])}</b>${esc(f[1])}</div>`).join('')}</div>
+        <div class="note">Selesaikan pemasangan sekarang juga setelah aplikasi di-deploy. Begitu selesai, halaman ini terkunci otomatis.</div>`, nav(false, 'Mulai'));
+      $('#nx').onclick = () => go(1);
+    } else if (n === 'Identitas') {
+      frame(`<h2>Identitas aplikasi</h2><p class="sub">Nama tampil di pojok kiri atas dan halaman masuk.</p>
+        <div class="stack" style="margin-top:18px">
+        <label class="field"><span>Nama aplikasi / usaha</span><input data-k="nama" value="${esc(d.nama)}" placeholder="mis. ${esc(B.nama)} Toko Sejahtera" maxlength="60"></label>
+        <label class="field"><span>Tagline <em>(opsional)</em></span><input data-k="tagline" value="${esc(d.tagline)}" maxlength="80"></label>
+        <label class="opt ${d.mode === 'baru' ? 'on' : ''}"><input type="radio" name="mode" data-k="mode" value="baru" ${d.mode === 'baru' ? 'checked' : ''}><div><b>Buat spreadsheet baru (disarankan)</b><span>Dibuat otomatis di Google Drive Anda lengkap dengan semua tabel.</span></div></label>
+        <label class="opt ${d.mode === 'ada' ? 'on' : ''}"><input type="radio" name="mode" data-k="mode" value="ada" ${d.mode === 'ada' ? 'checked' : ''}><div><b>Pakai spreadsheet kosong yang sudah ada</b><span>Tempel tautannya; tabel ditambahkan sebagai sheet baru.</span></div></label>
+        ${d.mode === 'ada' ? `<label class="field"><span>Tautan spreadsheet</span><input data-k="url" value="${esc(d.url)}" placeholder="https://docs.google.com/spreadsheets/d/…"></label>` : ''}</div>`, nav(true));
+      bind();
+      $('#bk').onclick = () => go(0);
+      $('#nx').onclick = () => go(2, () => !d.nama.trim() ? 'Nama aplikasi wajib diisi.' : (d.mode === 'ada' && !/docs\.google\.com\/spreadsheets/.test(d.url) ? 'Tempel tautan Google Spreadsheet yang valid.' : ''));
+    } else if (n === 'Tampilan') {
+      frame(`<h2>Warna & logo</h2><p class="sub">Bisa diubah kapan saja di Pengaturan › Tampilan.</p>
+        <div class="stack" style="margin-top:18px">
+        <div class="field"><span>Pilihan tema</span><div class="swatches">${PRESET.map(p => `<button type="button" class="sw ${p[1] === d.primer && p[2] === d.latar ? 'on' : ''}" data-pre="${p[1]}|${p[2]}"><i style="background:linear-gradient(135deg,${p[1]} 50%,${p[2]} 50%)"></i>${p[0]}</button>`).join('')}</div></div>
+        <div class="form2">
+          ${fieldHtml({ l: 'Warna utama', t: 'warna' }, d.primer, 'data-k="primer"')}
+          ${fieldHtml({ l: 'Warna latar', t: 'warna' }, d.latar, 'data-k="latar"')}
+          ${fieldHtml({ l: 'Mode', t: 'pilihan', wajib: 1, opsi: [['terang', 'Terang'], ['gelap', 'Gelap'], ['otomatis', 'Ikuti perangkat']] }, d.tmode, 'data-k="tmode"')}
+        </div>
+        <div class="field"><span>Logo <em>(opsional, PNG transparan paling bagus)</em></span>${imgPickHtml('logo', d.logo, { logo: 1, maks: 320 }).replace('<input type="hidden"', '<input type="hidden" data-k="logo"')}</div></div>`, nav(true));
+      bind(); pasangImgPick(root());
+      $$('[data-pre]').forEach(b => b.onclick = () => { const [p, l] = b.dataset.pre.split('|'); d.primer = p; d.latar = l; tema({ primer: p, latar: l, mode: d.tmode }, true); render(); });
+      $('#bk').onclick = () => go(1);
+      $('#nx').onclick = () => go(3, () => (!okHex(d.primer) || !okHex(d.latar)) ? 'Kode warna harus seperti #a9795a.' : '');
+    } else if (n === 'Akun admin') {
+      frame(`<h2>Buat akun admin</h2><p class="sub">Admin mengelola petugas, pengaturan, dan backup. Simpan kata sandinya baik-baik.</p>
+        <div class="form2" style="margin-top:18px">
+        <label class="field full"><span>Nama lengkap</span><input data-k="an" value="${esc(d.an)}" autocomplete="name"></label>
+        <label class="field full"><span>Username <em>(huruf kecil, angka, . _ -)</em></span><input data-k="au" value="${esc(d.au)}" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+        <label class="field"><span>Kata sandi <em>(min. 8 karakter)</em></span><input type="password" data-k="ap" value="${esc(d.ap)}" autocomplete="new-password"></label>
+        <label class="field"><span>Ulangi kata sandi</span><input type="password" data-k="ap2" value="${esc(d.ap2)}" autocomplete="new-password"></label></div>`, nav(true));
+      bind();
+      $('#bk').onclick = () => go(2);
+      $('#nx').onclick = () => go(W.step + 1, () => {
+        if (!d.an.trim()) return 'Nama lengkap wajib diisi.';
+        if (!/^[a-z0-9._-]{3,30}$/.test(d.au.trim().toLowerCase())) return 'Username 3–30 karakter: huruf, angka, titik, strip, atau garis bawah.';
+        if (d.ap.length < 8) return 'Kata sandi minimal 8 karakter.';
+        if (d.ap !== d.ap2) return 'Konfirmasi kata sandi tidak sama.';
+        return '';
+      });
+    } else if (n === 'Aturan') {
+      frame(`<h2>Aturan awal</h2><p class="sub">Nilai awal — bisa diubah lagi di menu Pengaturan.</p>
+        <div class="form2" style="margin-top:18px">${defApp.map(f => fieldHtml(f, W.a[f.k], `data-a="${esc(f.k)}"`)).join('')}</div>`, nav(true));
+      bind();
+      $('#bk').onclick = () => go(W.step - 1);
+      $('#nx').onclick = () => go(W.step + 1);
+    } else {
+      frame(`<h2>Siap dipasang</h2><p class="sub">Periksa ringkasan berikut.</p>
+        <div class="kv" style="margin-top:18px">
+          <div><small>Nama</small><b>${esc(d.nama)}</b></div>
+          <div><small>Database</small><b>${d.mode === 'baru' ? 'Spreadsheet baru' : 'Spreadsheet yang ada'}</b></div>
+          <div><small>Admin</small><b>${esc(d.an)} (${esc(d.au.toLowerCase())})</b></div>
+          <div><small>Tampilan</small><b><span class="badge b-pri">${esc(d.primer)}</span> ${d.logo ? '· dengan logo' : '· tanpa logo'}</b></div>
+          ${defApp.map(f => `<div><small>${esc(f.l)}</small><b>${esc(f.t === 'pilihan' ? (opsiList(f).find(o => String(o[0]) === String(W.a[f.k])) || [, W.a[f.k]])[1] : W.a[f.k])}</b></div>`).join('')}
+</div>
+        ${B.app.contoh ? `<label class="check"><input type="checkbox" data-k="contoh" ${d.contoh ? 'checked' : ''}> ${esc(B.app.contoh)}</label>` : ''}
+        <div class="note">Google akan meminta izin akses Spreadsheet & Drive saat pertama kali aplikasi dibuka. Itu normal — dipakai untuk membuat database dan backup.</div>`, nav(true, 'Pasang sekarang'));
+      bind();
+      $('#bk').onclick = () => go(W.step - 1);
+      $('#nx').onclick = pasang;
+    }
+  }
+
+  function pasang() {
+    const d = W.d, pesan = ['Membuat spreadsheet…', 'Menyusun tabel dan kolom…', 'Menyimpan pengaturan & logo…', 'Membuat akun admin…', 'Hampir selesai…'];
+    root().innerHTML = `<div class="center"><div class="wz"><div class="wz-body"><div class="prog"><div class="spin"></div><h2 id="pm">${pesan[0]}</h2><p class="sub">Proses ini memakan waktu sekitar 10–60 detik. Jangan tutup halaman.</p></div></div></div></div>`;
+    let i = 0; const tm = setInterval(() => { i = Math.min(i + 1, pesan.length - 1); const el = $('#pm'); if (el) el.textContent = pesan[i]; }, 4000);
+    const nilai = Object.assign({}, W.a, { nama_aplikasi: d.nama.trim(), tagline: d.tagline.trim(), tema_primer: d.primer, tema_latar: d.latar, tema_mode: d.tmode });
+    google.script.run
+      .withSuccessHandler(r => {
+        clearInterval(tm);
+        if (!r.ok) { W.err = r.error; W.step = NAMA.length - 1; return render(); }
+        selesai(r.data);
+      })
+      .withFailureHandler(e => { clearInterval(tm); W.err = e.message; W.step = NAMA.length - 1; render(); })
+      .setupRun({ mode: d.mode, url: d.url, contoh: d.contoh, logo: d.logo, pengaturan: nilai, admin: { username: d.au.trim(), nama: d.an.trim(), password: d.ap } });
+  }
+
+  function selesai(r) {
+    root().innerHTML = `<div class="center"><div class="wz"><div class="wz-top">${brandHtml(brandNow())}</div><div class="wz-body"><h2>Pemasangan selesai 🎉</h2><p class="sub">Aplikasi siap dipakai.</p>
+      <ul class="donelist">${r.langkah.map(l => `<li>${esc(l)}</li>`).join('')}</ul>
+      <p class="muted" style="font-size:13px">Database Anda: <a href="${esc(r.url)}" target="_blank" rel="noopener">buka spreadsheet</a>. Kelola datanya lewat aplikasi ini; backup bisa dibuat di Pengaturan › Data & Backup.</p></div>
+      <div class="wz-foot"><span class="sp"></span><button class="btn btn-primary" id="go" type="button">Masuk sebagai ${esc(r.username)}</button></div></div></div>`;
+    $('#go').onclick = () => {
+      S.boot = Object.assign({}, S.boot, { terpasang: true, nama: W.d.nama, tagline: W.d.tagline, logo: W.d.logo });
+      S.brand = S.boot; login(r.username);
+    };
+  }
+
+  render();
+}
+
+/* ============================================================
+ * LOGIN
+ * ============================================================ */
+function login(prefill) {
+  const b = S.brand || S.boot || {};
+  root().innerHTML = `<div class="center"><form class="authcard" id="lf">${brandHtml(b)}<h2>Masuk</h2><p class="sub">${esc(b.tagline || 'Khusus admin dan petugas.')}</p>
+    ${b.galat ? `<div class="alert">${esc(b.galat)}</div>` : ''}
+    <div class="stack"><label class="field"><span>Username</span><input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required value="${esc(prefill || '')}"></label>
+    <label class="field"><span>Kata sandi</span><input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="btn btn-primary" style="width:100%;padding:12px">Masuk</button></div></form></div>`;
+  const f = $('#lf'); (prefill ? f.password : f.username).focus();
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const btn = $('button', f);
+    try {
+      const d = await busy(btn, () => call('login', fdata(f)));
+      masuk(d);
+    } catch (er) { toast(er.message, 'err'); f.password.value = ''; f.password.focus(); }
+  };
+}
+
+/* ============================================================
+ * SHELL
+ * ============================================================ */
+const isAdmin = () => S.user && S.user.role === 'admin';
+const boleh = m => !m[3] || isAdmin();
+const menuBoleh = () => S.menu.filter(boleh);
+const AKSI_AKUN = ['profil', 'sandi', 'mode', 'keluar'];
+const AKUN_BAWAAN = [['profil', 'Profil saya', 'user'], ['sandi', 'Ganti kata sandi', 'key'], ['mode', 'Mode gelap', 'moon'], ['-'],
+  ['pengguna', 'Pengguna', 'users', 'admin'], ['pengaturan', 'Pengaturan', 'gear', 'admin'], ['-'], ['keluar', 'Keluar', 'out']];
+const adaHalaman = k => !!(halaman[k] || S.modul[k] || ['beranda', 'pengguna', 'pengaturan'].includes(k));
+
+/** Item menu akun yang boleh dilihat: tanpa duplikat menu atas, 'keluar' selalu ada, pemisah dirapikan. */
+function menuAkun() {
+  const atas = new Set(S.menu.map(m => m[0]));
+  const a = (S.menuAkun || AKUN_BAWAAN).filter(m => m[0] === '-' || (boleh(m) && !atas.has(m[0])));
+  if (!a.some(m => m[0] === 'keluar')) a.push(['-'], ['keluar', 'Keluar', 'out']);
+  const r = [];
+  a.forEach(m => { if (m[0] !== '-' || (r.length && r[r.length - 1][0] !== '-')) r.push(m); });
+  while (r.length && r[r.length - 1][0] === '-') r.pop();
+  return r;
+}
+/** Semua halaman yang bisa dibuka pengguna ini (menu atas + halaman di menu akun). */
+const halamanBoleh = () => menuBoleh().map(m => m[0]).concat(menuAkun().filter(m => !AKSI_AKUN.includes(m[0]) && adaHalaman(m[0])).map(m => m[0]));
+const modeGelap = () => document.documentElement.dataset.mode === 'gelap';
+
+function app() {
+  const tautan = menuBoleh().map(m => `<a href="#/${m[0]}" data-p="${m[0]}">${ic(m[2])}<span>${esc(m[1])}</span></a>`).join('');
+  root().innerHTML = `<div class="shell"><header class="topbar">
+    <button class="burger" id="burger" type="button" aria-label="Buka menu" aria-controls="laci" aria-expanded="false">${ic('menu', 22)}</button>
+    ${brandHtml(S.brand, 'a')}
+    <nav class="nav" aria-label="Menu utama">${tautan}</nav>
+    <div class="akun" id="akun"></div>
+  </header><main id="view"></main></div>
+  <div class="laci" id="laci" aria-hidden="true"><div class="laci-bg" data-tutup-laci></div>
+    <aside class="laci-panel" role="dialog" aria-modal="true" aria-label="Menu">
+      <div class="laci-head">${brandHtml(S.brand)}<button class="x" type="button" data-tutup-laci aria-label="Tutup menu">${ic('x', 18)}</button></div>
+      <nav class="laci-nav" aria-label="Menu utama">${tautan}</nav>
+    </aside></div>`;
+  $$('[data-p]', root()).forEach(a => a.onclick = e => { e.preventDefault(); nav(a.dataset.p); });
+  pasangLaci();
+  pasangAkun();
+  const h = (location.hash || '').replace('#/', '').split('/')[0];
+  const ok = halamanBoleh();
+  nav(ok.includes(h) ? h : ok[0]);
+}
+
+/** Menu hamburger (layar ≤900px): laci dari kiri berisi menu atas. */
+function pasangLaci() {
+  const laci = $('#laci'), btn = $('#burger');
+  const kunci = e => { if (e.key === 'Escape') tutup(); };
+  const tutup = () => { laci.classList.remove('buka'); laci.setAttribute('aria-hidden', 'true'); btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('keydown', kunci); };
+  btn.onclick = () => {
+    laci.classList.add('buka'); laci.setAttribute('aria-hidden', 'false'); btn.setAttribute('aria-expanded', 'true');
+    document.addEventListener('keydown', kunci);
+    const on = $('.laci-nav a.on', laci) || $('.laci-nav a', laci); if (on) on.focus();
+  };
+  $$('[data-tutup-laci]', laci).forEach(b => b.onclick = tutup);
+  $$('.laci-nav a', laci).forEach(a => a.addEventListener('click', tutup));
+}
+
+/** Tombol avatar + dropdown menu akun (isi dari MENU_AKUN di Konfigurasi.gs). */
+function pasangAkun() {
+  const el = $('#akun'); if (!el) return;
+  const u = S.user, peran = isAdmin() ? 'Admin' : 'Petugas';
+  const item = m => {
+    if (m[0] === '-') return '<hr>';
+    let [k, label, ikon] = m;
+    if (k === 'mode' && modeGelap()) { label = 'Mode terang'; ikon = 'sun'; }
+    return `<button type="button" role="menuitem" data-ak="${esc(k)}" class="${k === 'keluar' ? 'bahaya' : ''}${k === S.page ? ' on' : ''}">${ic(ikon || 'r')}<span>${esc(label || k)}</span></button>`;
+  };
+  el.innerHTML = `<button class="akun-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Menu akun ${esc(u.nama)}">
+      <span class="ava">${esc(inisial(u.nama))}</span><span class="akun-nm">${esc(u.nama)}<small>${peran}</small></span>${ic('chev', 14)}</button>
+    <div class="akun-menu" role="menu" hidden>
+      <div class="akun-head"><span class="ava lg">${esc(inisial(u.nama))}</span><div><b>${esc(u.nama)}</b><small>@${esc(u.username)} · ${peran}</small></div></div>
+      ${menuAkun().map(item).join('')}
+    </div>`;
+  const btn = $('.akun-btn', el), mn = $('.akun-menu', el);
+  const luar = e => { if (!el.contains(e.target)) tutup(); };
+  const kunci = e => { if (e.key === 'Escape') { tutup(); btn.focus(); } };
+  const tutup = () => { mn.hidden = true; btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('mousedown', luar); document.removeEventListener('keydown', kunci); };
+  btn.onclick = () => {
+    if (!mn.hidden) return tutup();
+    const md = $('[data-ak="mode"]', mn);   // label mengikuti mode yang sedang aktif
+    if (md) md.innerHTML = modeGelap() ? `${ic('sun')}<span>Mode terang</span>` : `${ic('moon')}<span>${esc((menuAkun().find(m => m[0] === 'mode') || [])[1] || 'Mode gelap')}</span>`;
+    mn.hidden = false; btn.setAttribute('aria-expanded', 'true');
+    document.addEventListener('mousedown', luar); document.addEventListener('keydown', kunci);
+  };
+  $$('[data-ak]', mn).forEach(b => b.onclick = () => { tutup(); jalankanAkun(b.dataset.ak); });
+}
+
+async function jalankanAkun(k) {
+  if (k === 'keluar') { try { await call('logout'); } catch (e) {} return lokalKeluar(false); }
+  if (k === 'sandi') return gantiSandi();
+  if (k === 'profil') return ubahProfil();
+  if (k === 'mode') {
+    const mau = modeGelap() ? 'terang' : 'gelap';
+    modeLokal.set(''); tema(S.brand.tema);                 // lihat mode bawaan aplikasi dulu
+    if (!modeGelap() !== (mau === 'terang')) modeLokal.set(mau);   // simpan hanya bila berbeda dari bawaan
+    tema(S.brand.tema); pasangAkun();
+    return toast(`Mode ${mau} dipakai di perangkat ini.`, 'ok');
+  }
+  if (aksiAkun[k]) return aksiAkun[k]();
+  if (adaHalaman(k)) return nav(k);
+  toast(`Menu akun "${k}" belum dibuat. Tambahkan App.aksiAkun.${k} di JsHalaman.`, 'err');
+}
+
+function ubahProfil() {
+  const u = S.user;
+  const m = openModal({ title: 'Profil saya', html: `<form class="stack" id="f">
+    <div class="akun-head" style="padding:0 0 4px;border:0"><span class="ava lg">${esc(inisial(u.nama))}</span><div><b>${esc(u.nama)}</b><small>@${esc(u.username)} · ${isAdmin() ? 'Admin' : 'Petugas'}</small></div></div>
+    <label class="field"><span>Nama tampilan</span><input name="nama" required maxlength="60" value="${esc(u.nama)}"></label>
+    <label class="field"><span>Username <em>(tidak bisa diubah)</em></span><input value="${esc(u.username)}" readonly></label>
+    <div class="mfoot"><span class="sp"></span><button type="button" class="btn btn-ghost" data-x>Batal</button><button class="btn btn-primary">Simpan</button></div></form>` });
+  m.$('#f').onsubmit = async e => {
+    e.preventDefault();
+    try {
+      const r = await busy($('.btn-primary', m.el), () => call('profil_simpan', fdata(e.target)));
+      S.user.nama = r.nama; pasangAkun(); m.close(); toast('Profil diperbarui.', 'ok');
+    } catch (er) { toast(er.message, 'err'); }
+  };
+}
+
+function nav(p, arg) {
+  S.page = p;
+  if (S.brand) tema(S.brand.tema);   // buang pratinjau tema yang belum disimpan
+  try { history.replaceState(null, '', '#/' + p); } catch (e) {}
+  $$('.nav a, .laci-nav a').forEach(a => { a.classList.toggle('on', a.dataset.p === p); if (a.dataset.p === p) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  $$('.akun-menu [data-ak]').forEach(b => b.classList.toggle('on', b.dataset.ak === p));
+  const v = $('#view');
+  v.innerHTML = '<div class="boot"><div class="spin"></div></div>';
+  window.scrollTo(0, 0);
+  const fn = halaman[p] || (S.modul[p] ? (el => pgModul(el, p)) : null) || { pengguna: pgPengguna, pengaturan: pgPengaturan, beranda: pgBerandaBawaan }[p];
+  if (!fn) { v.innerHTML = `<div class="page"><div class="alert">Halaman "${esc(p)}" belum dibuat. Tambahkan App.halaman.${esc(p)} di JsHalaman.</div></div>`; return; }
+  Promise.resolve().then(() => fn(v, arg)).then(() => Media.isi(v)).catch(e => { v.innerHTML = `<div class="page"><div class="alert">${esc(e.message)}</div></div>`; });
+}
+
+function gantiSandi() {
+  const m = openModal({ title: 'Ganti kata sandi', html: `<form class="stack" id="f"><label class="field"><span>Kata sandi lama</span><input type="password" name="lama" required autocomplete="current-password"></label><label class="field"><span>Kata sandi baru <em>(min. 8 karakter)</em></span><input type="password" name="baru" required minlength="8" autocomplete="new-password"></label><div class="mfoot"><span class="sp"></span><button type="button" class="btn btn-ghost" data-x>Batal</button><button class="btn btn-primary">Simpan</button></div></form>` });
+  m.$('#f').onsubmit = async e => {
+    e.preventDefault();
+    try { await busy($('.btn-primary', m.el), () => call('sandi_ganti', fdata(e.target))); m.close(); toast('Kata sandi diperbarui.', 'ok'); }
+    catch (er) { toast(er.message, 'err'); }
+  };
+}
+
+/** Beranda cadangan bila JsHalaman tidak mendefinisikan App.halaman.beranda. */
+async function pgBerandaBawaan(v) {
+  const keys = Object.keys(S.modul);
+  const data = await Promise.all(keys.map(k => call('data_list', { modul: k })));
+  const H = heroTeks();
+  v.innerHTML = `<section class="hero"><div><h1>${esc(H.judul)}</h1><p class="lead">${esc(H.lead)}</p><p class="sub">Halo, ${esc(S.user.nama)} 👋</p></div><div class="art">${heroArt()}</div></section>
+    <div class="page"><div class="cards3">${keys.map((k, i) => `<a class="card kpi" href="#/${k}" data-go="${k}" style="text-decoration:none"><small>${esc(S.modul[k].label)}</small><b>${angka(data[i].rows.length)}</b></a>`).join('')}</div></div>`;
+  $$('[data-go]', v).forEach(a => a.onclick = e => { e.preventDefault(); nav(a.dataset.go); });
+  pasangHero(v);
+}
+
+/* ============================================================
+ * CRUD GENERIK (MODUL)
+ * ============================================================ */
+function tampil(f, val, refs) {
+  if (val === '' || val == null) return '<span class="muted">—</span>';
+  switch (f.t) {
+    case 'uang': return `<span class="money">${uang(val)}</span>`;
+    case 'angka': return angka(val);
+    case 'tanggal': return tgl(val);
+    case 'ref': return esc((refs[f.ref] || {})[val] || val);
+    case 'ya_tidak': return val === 'ya' ? 'Ya' : 'Tidak';
+    case 'gambar': return `<img class="mini" data-media="${esc(val)}" alt="" hidden>`;
+    case 'pilihan': {
+      const lb = (opsiList(f).find(o => String(o[0]) === String(val)) || [val, val])[1];
+      if (f.k === 'status') return `<span class="badge ${/^(aktif|ya|selesai|lunas|tersedia|kosong|done)$/i.test(val) ? 'b-ok' : /^(nonaktif|batal|tidak)$/i.test(val) ? 'b-mute' : 'b-pri'}">${esc(lb)}</span>`;
+      return esc(lb);
+    }
+    default: return esc(val);
+  }
+}
+const refMap = res => { const o = {}; Object.keys(res.ref || {}).forEach(k => { o[k] = Object.fromEntries(res.ref[k]); }); return o; };
+
+function kartu(key, r, refs) {
+  const m = S.modul[key], F = Object.fromEntries(m.field.map(f => [f.k, f]));
+  const judul = r[m.judul] || r[m.idKolom], h = hue(judul);
+  const img = m.gambar && r[m.gambar] ? `<img data-media="${esc(r[m.gambar])}" alt="" hidden>` : '';
+  const sub = m.sub ? tampil(F[m.sub] || { t: 'teks' }, r[m.sub], refs).replace(/<[^>]+>/g, '') : '';
+  const info = kartuInfo[key] ? kartuInfo[key](r, refs) : '';
+  return `<button class="icard" data-id="${esc(r[m.idKolom])}" type="button" aria-label="${esc(judul)}"><div class="thumb" style="background:linear-gradient(160deg,hsl(${h},42%,50%),hsl(${(h + 35) % 360},48%,30%))"><span class="ini">${esc(inisial(judul))}</span>${img}</div><div class="cat">${sub}</div><div class="ti">${esc(judul)}</div>${info}</button>`;
+}
+
+async function pgModul(v, key) {
+  const m = S.modul[key], F = Object.fromEntries(m.field.map(f => [f.k, f]));
+  let res = await call('data_list', { modul: key }), refs = refMap(res), q = '';
+  const flt = {};
+  const filters = (m.filter || []).map(k => F[k]).filter(Boolean);
+  v.innerHTML = `<div class="page"><div class="head"><div><h2 class="t">${esc(m.label)}</h2><p class="sub" id="cnt"></p></div><button class="btn btn-primary" id="add" type="button">${ic('plus')} Tambah ${esc(m.tunggal)}</button></div>
+    <div class="bar"><input type="search" id="q" placeholder="Cari ${esc((m.cari || [m.judul]).map(k => (F[k] && F[k].l || k).toLowerCase()).join(', '))}…" aria-label="Cari">${filters.map(f => `<select data-f="${f.k}" aria-label="Filter ${esc(f.l)}"></select>`).join('')}</div><div id="gr"></div></div>`;
+  const opsiFilter = f => f.t === 'ref' ? (res.ref[f.ref] || []) : opsiList(f);
+  const draw = () => {
+    $$('[data-f]', v).forEach(s => { const f = F[s.dataset.f]; s.innerHTML = `<option value="">Semua ${esc(f.l.toLowerCase())}</option>` + opsiFilter(f).map(o => `<option value="${esc(o[0])}" ${String(o[0]) === String(flt[f.k] || '') ? 'selected' : ''}>${esc(o[1])}</option>`).join(''); });
+    const t = q.toLowerCase();
+    const L = res.rows.filter(r => Object.keys(flt).every(k => !flt[k] || String(r[k]) === String(flt[k])) && (!t || (m.cari || [m.judul]).concat(m.idKolom).map(k => r[k]).join(' ').toLowerCase().includes(t)));
+    $('#cnt', v).textContent = `${L.length} dari ${res.rows.length} ${m.label.toLowerCase()}`;
+    const kosong = `<div class="empty">${res.rows.length ? 'Tidak ada data yang cocok.' : `Belum ada data. Klik “Tambah ${esc(m.tunggal)}” untuk mulai.`}</div>`;
+    if (m.tampilan === 'kartu') {
+      $('#gr', v).innerHTML = L.length ? `<div class="grid-cards">${L.map(r => kartu(key, r, refs)).join('')}</div>` : kosong;
+    } else {
+      const kol = (m.kolomDaftar || m.field.slice(0, 5).map(f => f.k)).map(k => F[k]).filter(Boolean);
+      $('#gr', v).innerHTML = L.length ? `<div class="tblwrap"><table class="tbl"><thead><tr><th>ID</th>${kol.map(f => `<th class="${f.t === 'uang' || f.t === 'angka' ? 'num' : ''}">${esc(f.l)}</th>`).join('')}<th></th></tr></thead><tbody>${L.map(r => `<tr><td>${esc(r[m.idKolom])}</td>${kol.map(f => `<td class="${f.t === 'uang' || f.t === 'angka' ? 'num' : ''}">${f.k === m.judul ? '<b>' + tampil(f, r[f.k], refs) + '</b>' : tampil(f, r[f.k], refs)}</td>`).join('')}<td class="act"><button class="btn btn-line btn-sm" data-id="${esc(r[m.idKolom])}" type="button">Ubah</button></td></tr>`).join('')}</tbody></table></div>` : kosong;
+    }
+    $$('#gr [data-id]', v).forEach(b => b.onclick = () => formModul(key, res.rows.find(r => String(r[m.idKolom]) === b.dataset.id), res, reload));
+    Media.isi(v);
+  };
+  const reload = async () => { res = await call('data_list', { modul: key }); refs = refMap(res); draw(); };
+  $('#q', v).oninput = e => { q = e.target.value; draw(); };
+  $$('[data-f]', v).forEach(s => s.onchange = () => { flt[s.dataset.f] = s.value; draw(); });
+  $('#add', v).onclick = () => formModul(key, null, res, reload);
+  draw();
+}
+
+/** Formulir tambah/ubah untuk MODUL. res = hasil data_list (untuk pilihan ref). */
+function formModul(key, row, res, after) {
+  const m = S.modul[key], edit = !!row; row = row || {};
+  const fields = m.field.filter(f => !f.baca);
+  const html = fields.map(f => {
+    const val = edit ? row[f.k] : (f.awal != null ? f.awal : '');
+    const full = f.penuh || f.t === 'paragraf' || f.t === 'gambar' ? 'full' : '';
+    if (f.t === 'gambar') return `<div class="field full"><span>${esc(f.l)}</span>${imgPickHtml(f.k, val, { maks: f.maks || 900 })}</div>`;
+    if (f.kunci && edit) return `<label class="field ${full}"><span>${esc(f.l)}</span><input value="${esc(f.t === 'uang' ? uang(val) : val)}" readonly>${f.ket ? `<small>${esc(f.ket)}</small>` : ''}</label>`;
+    if (f.t === 'ref') {
+      const ops = (res.ref[f.ref] || []);
+      return `<label class="field ${full}"><span>${esc(f.l)}${f.wajib ? ' *' : ''}</span><select name="${esc(f.k)}" ${f.wajib ? 'required' : ''}><option value="">— pilih ${esc(f.l.toLowerCase())} —</option>${ops.map(o => `<option value="${esc(o[0])}" ${String(o[0]) === String(val) ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select>${f.ket ? `<small>${esc(f.ket)}</small>` : ''}</label>`;
+    }
+    return fieldHtml(f, val, `name="${esc(f.k)}" ${f.wajib && f.t !== 'pilihan' ? 'required' : ''}`, full);
+  }).join('');
+  const md = openModal({ title: (edit ? 'Ubah ' : 'Tambah ') + m.tunggal, wide: fields.length > 4, html: `<form class="form2" id="f">${html}
+    <div class="mfoot">${edit ? `<button type="button" class="btn btn-danger" id="del">Hapus</button><small class="muted">${esc(row[m.idKolom])}</small>` : ''}<span class="sp"></span><button type="button" class="btn btn-ghost" data-x>Batal</button><button class="btn btn-primary">Simpan</button></div></form>` });
+  pasangImgPick(md.el);
+  md.$('#f').onsubmit = async e => {
+    e.preventDefault();
+    const data = fdata(e.target); if (edit) data[m.idKolom] = row[m.idKolom];
+    try { await busy($('.btn-primary', md.el), () => call('data_simpan', { modul: key, data })); md.close(); toast(m.tunggal + ' disimpan.', 'ok'); after && after(); }
+    catch (er) { toast(er.message, 'err'); }
+  };
+  if (edit) md.$('#del').onclick = async () => {
+    if (!await konfirm(`Hapus ${m.tunggal.toLowerCase()} “${row[m.judul] || row[m.idKolom]}”?`, 'Hapus')) return;
+    try { await call('data_hapus', { modul: key, id: row[m.idKolom] }); md.close(); toast(m.tunggal + ' dihapus.', 'ok'); after && after(); } catch (er) { toast(er.message, 'err'); }
+  };
+  return md;
+}
+
+/* ============================================================
+ * PENGGUNA (admin)
+ * ============================================================ */
+async function pgPengguna(v) {
+  let data = await call('pengguna_list');
+  v.innerHTML = `<div class="page"><div class="head"><div><h2 class="t">Pengguna</h2><p class="sub">Akun admin dan petugas yang bisa masuk ke aplikasi.</p></div><button class="btn btn-primary" id="add" type="button">${ic('plus')} Tambah Pengguna</button></div><div id="tb"></div></div>`;
+  const draw = () => {
+    $('#tb').innerHTML = `<div class="tblwrap"><table class="tbl"><thead><tr><th>Username</th><th>Nama</th><th>Peran</th><th>Status</th><th>Login terakhir</th><th></th></tr></thead><tbody>${data.map(u => `<tr><td><b>${esc(u.username)}</b></td><td>${esc(u.nama)}</td><td><span class="badge ${u.role === 'admin' ? 'b-pri' : 'b-mute'}">${u.role === 'admin' ? 'Admin' : 'Petugas'}</span></td><td><span class="badge ${u.aktif === 'ya' ? 'b-ok' : 'b-mute'}">${u.aktif === 'ya' ? 'Aktif' : 'Nonaktif'}</span></td><td>${u.login_terakhir ? tglJam(u.login_terakhir) : '—'}</td><td class="act"><button class="btn btn-line btn-sm" data-u="${esc(u.username)}" type="button">Ubah</button></td></tr>`).join('')}</tbody></table></div>`;
+    $$('#tb [data-u]').forEach(b => b.onclick = () => formUser(data.find(u => u.username === b.dataset.u), reload));
+  };
+  const reload = async () => { data = await call('pengguna_list'); draw(); };
+  $('#add').onclick = () => formUser(null, reload);
+  draw();
+}
+
+function formUser(u, after) {
+  const edit = !!u; u = u || { role: 'petugas', aktif: 'ya' };
+  const diri = edit && u.username === S.user.username;
+  const m = openModal({ title: edit ? 'Ubah Pengguna' : 'Tambah Pengguna', html: `<form class="form2" id="f">
+    <label class="field"><span>Username</span><input name="username" required value="${esc(u.username)}" ${edit ? 'readonly' : ''} autocapitalize="none"></label>
+    <label class="field"><span>Nama lengkap</span><input name="nama" required value="${esc(u.nama)}"></label>
+    <label class="field"><span>Peran</span><select name="role" ${diri ? 'disabled' : ''}><option value="petugas" ${u.role === 'petugas' ? 'selected' : ''}>Petugas</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option></select></label>
+    <label class="field"><span>Status</span><select name="aktif" ${diri ? 'disabled' : ''}><option value="ya" ${u.aktif === 'ya' ? 'selected' : ''}>Aktif</option><option value="tidak" ${u.aktif === 'tidak' ? 'selected' : ''}>Nonaktif</option></select></label>
+    <label class="field full"><span>${edit ? 'Atur ulang kata sandi <em>(kosongkan jika tidak diubah)</em>' : 'Kata sandi <em>(min. 8 karakter)</em>'}</span><input type="password" name="password" minlength="8" ${edit ? '' : 'required'} autocomplete="new-password"></label>
+    <div class="mfoot">${edit && !diri ? '<button type="button" class="btn btn-danger" id="del">Hapus</button>' : ''}<span class="sp"></span><button type="button" class="btn btn-ghost" data-x>Batal</button><button class="btn btn-primary">Simpan</button></div></form>` });
+  m.$('#f').onsubmit = async e => {
+    e.preventDefault();
+    const p = fdata(e.target); if (diri) { p.role = u.role; p.aktif = u.aktif; } p.baru = !edit; p.username = u.username || p.username;
+    try { await busy($('.btn-primary', m.el), () => call('pengguna_simpan', p)); m.close(); toast('Pengguna disimpan.', 'ok'); after(); }
+    catch (er) { toast(er.message, 'err'); }
+  };
+  if (m.$('#del')) m.$('#del').onclick = async () => {
+    if (!await konfirm(`Hapus pengguna “${u.username}”?`, 'Hapus')) return;
+    try { await call('pengguna_hapus', { username: u.username }); m.close(); toast('Pengguna dihapus.', 'ok'); after(); } catch (er) { toast(er.message, 'err'); }
+  };
+}
+
+/* ============================================================
+ * PENGATURAN (admin): Umum · Tampilan · Data & Backup · Log
+ * ============================================================ */
+async function pgPengaturan(v, tab) {
+  const d = await call('pengaturan_get');
+  Object.keys(d.media || {}).forEach(k => Media.put(k, d.media[k]));
+  const TAB = [['umum', 'Umum'], ['tampilan', 'Tampilan'], ['data', 'Data & Backup'], ['log', 'Log aktivitas']];
+  tab = tab || store.get('tabSet') || 'umum';
+  v.innerHTML = `<div class="page"><div class="head"><div><h2 class="t">Pengaturan</h2><p class="sub">Versi aplikasi ${esc(d.versi)}</p></div></div>
+    <div class="tabs" role="tablist">${TAB.map(t => `<button type="button" role="tab" data-t="${t[0]}" class="${t[0] === tab ? 'on' : ''}">${t[1]}</button>`).join('')}</div><div id="tbody"></div></div>`;
+  $$('[data-t]', v).forEach(b => b.onclick = () => { store.set('tabSet', b.dataset.t); tema(S.brand.tema); $$('[data-t]', v).forEach(x => x.classList.toggle('on', x === b)); tampilTab(b.dataset.t); });
+  const body = () => $('#tbody', v);
+  const simpan = async (btn, nilai, pesan) => {
+    const r = await busy(btn, () => call('pengaturan_simpan', { nilai }));
+    S.cfg = r.cfg; S.brand = Object.assign({}, S.brand, r.brand); tema(S.brand.tema);
+    const b = $('.topbar .brand'); if (b) { b.outerHTML = brandHtml(S.brand, 'a'); $('.topbar .brand').onclick = e => { e.preventDefault(); nav('beranda'); }; }
+    toast(pesan || 'Pengaturan disimpan.', 'ok');
+    return r;
+  };
+
+  function tampilTab(t) {
+    if (t === 'umum') {
+      const defs = d.defInti.filter(x => x.k === 'nama_aplikasi' || x.k === 'tagline').concat(d.defApp);
+      body().innerHTML = `<form id="f" class="card form2" style="max-width:760px">${defs.map(f => fieldHtml(f, d.nilai[f.k], `name="${esc(f.k)}"`, f.k === 'nama_aplikasi' || f.k === 'tagline' ? 'full' : '')).join('')}
+        <div class="mfoot"><a class="btn btn-line" href="${esc(d.url_spreadsheet)}" target="_blank" rel="noopener">${ic('ext')} Buka spreadsheet</a><span class="sp"></span><button class="btn btn-primary">Simpan</button></div></form>`;
+      $('#f', v).onsubmit = async e => { e.preventDefault(); try { const n = fdata(e.target); await simpan($('.btn-primary', e.target), n); Object.assign(d.nilai, n); } catch (er) { toast(er.message, 'err'); } };
+    } else if (t === 'tampilan') {
+      const n = d.nilai, cur = { primer: n.tema_primer, latar: n.tema_latar, mode: n.tema_mode };
+      body().innerHTML = `<form id="f" class="two">
+        <div class="card stack">
+          <div class="field"><span>Pilihan tema</span><div class="swatches" id="sws">${PRESET.map(p => `<button type="button" class="sw" data-pre="${p[1]}|${p[2]}"><i style="background:linear-gradient(135deg,${p[1]} 50%,${p[2]} 50%)"></i>${p[0]}</button>`).join('')}</div></div>
+          <div class="form2">
+            ${fieldHtml({ l: 'Warna utama', t: 'warna' }, n.tema_primer, 'name="tema_primer"')}
+            ${fieldHtml({ l: 'Warna latar', t: 'warna' }, n.tema_latar, 'name="tema_latar"')}
+            ${fieldHtml(d.defInti.find(x => x.k === 'tema_mode'), n.tema_mode, 'name="tema_mode"', 'full')}
+          </div>
+          <div class="field"><span>Logo <em>(PNG/SVG transparan disarankan)</em></span>${imgPickHtml('logo_media', n.logo_media, { logo: 1, maks: 320 })}</div>
+          <div class="field"><span>Gambar sampul beranda <em>(opsional, landscape)</em></span>${imgPickHtml('hero_media', n.hero_media, { wide: 1, maks: 1400 })}</div>
+          <label class="field"><span>Judul sampul <em>(kosongkan untuk teks bawaan)</em></span><input name="hero_judul" maxlength="80" value="${esc(n.hero_judul || '')}" placeholder="${esc((S.app.hero || {}).judul || S.brand.nama)}"></label>
+          <label class="field"><span>Teks sampul</span><textarea name="hero_teks" maxlength="240" rows="2" placeholder="${esc((S.app.hero || {}).lead || S.brand.tagline || '')}">${esc(n.hero_teks || '')}</textarea></label>
+          <div class="mfoot"><button type="button" class="btn btn-ghost" id="rst">Kembalikan</button><span class="sp"></span><button class="btn btn-primary">Simpan Tampilan</button></div>
+        </div>
+        <div><div class="preview"><div class="pp"><div id="pvb"></div><div class="sub">Pratinjau langsung</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="btn btn-primary btn-sm">Tombol utama</span><span class="btn btn-line btn-sm">Tombol garis</span><span class="badge b-pri">Label</span><span class="badge b-ok">Aktif</span></div>
+          <div class="card kpi"><small>Contoh angka</small><b>1.234</b></div></div></div>
+          <p class="sub" style="margin-top:10px">Logo & gambar disimpan sebagai base64 di sheet <b>media</b> spreadsheet Anda (ikut ter-backup).</p></div></form>`;
+      const f = $('#f', v);
+      const now = () => ({ primer: f.tema_primer.value, latar: f.tema_latar.value, mode: f.tema_mode.value });
+      const pv = () => {
+        const t2 = now(); if (okHex(t2.primer) && okHex(t2.latar)) tema(t2, true);
+        const lg = f.logo_media.value;
+        Media.get(lg).then(u => { $('#pvb', v).innerHTML = brandHtml({ nama: S.brand.nama, logo: u, ikon: S.brand.ikon }); });
+        $$('.sw', v).forEach(b => b.classList.toggle('on', b.dataset.pre === t2.primer + '|' + t2.latar));
+      };
+      pasangWarna(f); pasangImgPick(f);
+      f.addEventListener('input', pv); f.addEventListener('change', pv);
+      $$('[data-pre]', v).forEach(b => b.onclick = () => { const [p, l] = b.dataset.pre.split('|'); f.tema_primer.value = p; f.tema_latar.value = l; $$('[data-pair]', f).forEach(c => c.value = c.nextElementSibling.value); pv(); });
+      $('#rst', v).onclick = () => { tema(cur); tampilTab('tampilan'); };
+      f.onsubmit = async e => {
+        e.preventDefault();
+        try {
+          const val = fdata(f);
+          const r = await simpan($('.btn-primary', f), { tema_primer: val.tema_primer, tema_latar: val.tema_latar, tema_mode: val.tema_mode, logo_media: val.logo_media, hero_media: val.hero_media, hero_judul: val.hero_judul, hero_teks: val.hero_teks }, 'Tampilan disimpan.');
+          Object.assign(d.nilai, { tema_primer: val.tema_primer, tema_latar: val.tema_latar, tema_mode: val.tema_mode, hero_judul: val.hero_judul, hero_teks: val.hero_teks }, { logo_media: r.cfg.logo_media, hero_media: r.cfg.hero_media });
+          if (val.logo_media.indexOf('data:') === 0 && r.cfg.logo_media) Media.put(r.cfg.logo_media, val.logo_media);
+          if (val.hero_media.indexOf('data:') === 0 && r.cfg.hero_media) Media.put(r.cfg.hero_media, val.hero_media);
+          tampilTab('tampilan');
+        } catch (er) { toast(er.message, 'err'); }
+      };
+      pv();
+    } else if (t === 'data') {
+      tabData(body(), d, simpan);
+    } else {
+      body().innerHTML = '<div class="boot"><div class="spin"></div></div>';
+      call('log_list').then(L => {
+        body().innerHTML = L.length ? `<div class="tblwrap"><table class="tbl"><thead><tr><th>Waktu</th><th>Pengguna</th><th>Aksi</th><th>Detail</th></tr></thead><tbody>${L.map(x => `<tr><td style="white-space:nowrap">${esc(tglJam(x.waktu))}</td><td>${esc(x.pengguna)}</td><td><span class="badge b-mute">${esc(x.aksi)}</span></td><td>${esc(x.detail)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Belum ada aktivitas.</div>';
+      }).catch(e => { body().innerHTML = `<div class="alert">${esc(e.message)}</div>`; });
+    }
+  }
+  tampilTab(tab);
+}
+
+/* ---------- Data & Backup ---------- */
+async function tabData(el, d, simpan) {
+  el.innerHTML = '<div class="boot"><div class="spin"></div></div>';
+  const info = await call('db_info');
+  const jadwal = d.defInti.find(x => x.k === 'backup_otomatis'), simpanN = d.defInti.find(x => x.k === 'backup_simpan');
+  el.innerHTML = `<div class="two">
+    <div class="stack">
+      <div class="card"><h4>${ic('db', 16)} Database aktif</h4>
+        <div class="kv"><div><small>Nama file</small><b>${esc(info.aktif.nama)}</b></div><div><small>Terakhir berubah</small><b>${esc(tglJam(info.aktif.diubah))}</b></div>
+        <div><small>Backup terakhir</small><b>${info.terakhir ? esc(tglJam(info.terakhir)) : 'Belum pernah'}</b></div><div><small>Jumlah tabel</small><b>${info.tabel.length}</b></div></div>
+        <div class="mfoot" style="margin-top:0"><a class="btn btn-line btn-sm" href="${esc(info.aktif.url)}" target="_blank" rel="noopener">${ic('ext')} Buka</a>${info.folder ? `<a class="btn btn-line btn-sm" href="${esc(info.folder)}" target="_blank" rel="noopener">${ic('ext')} Folder backup</a>` : ''}<span class="sp"></span><button class="btn btn-primary btn-sm" id="bk" type="button">${ic('download')} Backup sekarang</button></div>
+        <p class="sub" style="margin-top:10px;font-size:12.5px">Backup = salinan utuh spreadsheet (semua tabel, akun, logo & gambar) di folder backup Google Drive Anda.</p></div>
+      <form class="card form2" id="fj"><h4 class="full" style="margin:0">Backup otomatis</h4>
+        ${fieldHtml(jadwal, info.otomatis, 'name="backup_otomatis"')}${fieldHtml(simpanN, info.simpan, 'name="backup_simpan"')}
+        <div class="mfoot" style="margin-top:4px"><small class="muted">Backup otomatis lama melebihi batas dipindah ke Sampah.</small><span class="sp"></span><button class="btn btn-primary btn-sm">Simpan jadwal</button></div></form>
+      <div class="card"><h4>Mulai database baru</h4><p class="sub" style="margin-bottom:12px">Membuat spreadsheet kosong baru (mis. tutup buku tahunan). Akun & tampilan ikut disalin, data lama tetap aman di spreadsheet lama.</p>
+        <button class="btn btn-line btn-sm" id="nb" type="button">${ic('plus')} Buat database baru</button></div>
+    </div>
+    <div class="card"><h4>Ganti / pulihkan database</h4>
+      <p class="sub" style="margin-bottom:12px">Pilih spreadsheet di Google Drive Anda untuk dipakai sebagai database — misalnya file backup untuk memulihkan data.</p>
+      <div class="bar" style="margin-bottom:8px"><input type="search" id="cari" placeholder="Cari nama spreadsheet di Drive…" aria-label="Cari spreadsheet"><button class="btn btn-line btn-sm" id="cr" type="button">Cari</button></div>
+      <div class="bar"><input type="search" id="url" placeholder="…atau tempel tautan spreadsheet" aria-label="Tautan spreadsheet"><button class="btn btn-line btn-sm" id="ck" type="button">Periksa</button></div>
+      <div id="dl"><div class="boot" style="min-height:120px"><div class="spin"></div></div></div></div>
+  </div>`;
+
+  const muatDaftar = async q => {
+    const box = $('#dl', el);
+    box.innerHTML = '<div class="boot" style="min-height:120px"><div class="spin"></div></div>';
+    try {
+      const L = await call('db_daftar', { q: q || '' });
+      box.innerHTML = L.length ? `<div class="list">${L.map(f => `<div class="dbitem"><div style="min-width:0"><b>${esc(f.nama)}</b><small>${esc(tglJam(f.diubah))} · <span class="badge ${f.aktif ? 'b-ok' : /backup/.test(f.jenis) ? 'b-pri' : 'b-mute'}">${esc(f.jenis)}</span></small></div><div style="display:flex;gap:6px;flex:none"><a class="btn btn-ghost btn-sm" href="${esc(f.url)}" target="_blank" rel="noopener" aria-label="Buka">${ic('ext')}</a>${f.aktif ? '' : `<button class="btn btn-line btn-sm" data-use="${esc(f.id)}" type="button">Gunakan</button>`}</div></div>`).join('')}</div>` : '<div class="empty">Tidak ada spreadsheet yang cocok.</div>';
+      $$('[data-use]', box).forEach(b => b.onclick = () => gunakan(b.dataset.use));
+    } catch (e) { box.innerHTML = `<div class="alert">${esc(e.message)}</div>`; }
+  };
+
+  async function gunakan(ref) {
+    let r;
+    try { toast('Memeriksa spreadsheet…'); r = await call('db_cek', { id: ref }); } catch (e) { return toast(e.message, 'err'); }
+    if (r.aktif) return toast('Itu database yang sedang aktif.', 'err');
+    const tabel = Object.keys(r.jumlah).map(k => `${esc(k)}: <b>${angka(r.jumlah[k])}</b>`).join(' · ');
+    const m = openModal({ title: 'Gunakan database ini?', wide: true, html: `<div class="stack">
+      <div class="info"><b>${esc(r.nama)}</b><br><span class="muted">${r.kosong ? 'Spreadsheet ini belum berisi database aplikasi.' : tabel}</span></div>
+      ${r.kosong ? '<div class="alert">Spreadsheet ini kosong / bukan database aplikasi ini. Pakai “Buat database baru” bila ingin mulai dari nol.</div>' : `
+      ${r.cocok ? '<div class="sumline"><span>Struktur tabel</span><b class="money ok">Lengkap ✓</b></div>' : `<div class="note">Struktur belum lengkap: ${esc(r.sheetKurang.concat(r.kolomKurang).slice(0, 8).join(', '))}${r.sheetKurang.length + r.kolomKurang.length > 8 ? ', …' : ''}</div><label class="check"><input type="checkbox" id="pb" checked> Lengkapi struktur otomatis (data lama tidak diubah)</label>`}
+      ${r.punyaSaya ? '' : `<div class="note">Akun “${esc(S.user.username)}” tidak ada di spreadsheet ini.</div><label class="check"><input type="checkbox" id="ba" checked> Salin akun saya ke spreadsheet ini</label>`}
+      <label class="check"><input type="checkbox" id="bu" checked> Backup database aktif terlebih dahulu</label>
+      <p class="sub">Mulai sekarang aplikasi membaca & menulis ke spreadsheet ini. Spreadsheet lama tidak dihapus. Semua pengguna lain akan diminta masuk ulang.</p>`}
+      <div class="mfoot"><span class="sp"></span><button class="btn btn-ghost" type="button" data-x>Batal</button>${r.kosong ? '' : '<button class="btn btn-primary" id="go" type="button">Gunakan database ini</button>'}</div></div>` });
+    if (r.kosong) return;
+    m.$('#go').onclick = async e => {
+      try {
+        const hasil = await busy(e.target, async () => {
+          if (m.$('#bu').checked) await call('db_backup', { catatan: 'sebelum ganti database' });
+          return call('db_ganti', { id: r.id, perbaiki: m.$('#pb') ? m.$('#pb').checked : false, bawaAkun: m.$('#ba') ? m.$('#ba').checked : false });
+        });
+        m.close(); masuk(hasil); toast('Database diganti ke “' + r.nama + '”.', 'ok');
+      } catch (er) { toast(er.message, 'err'); }
+    };
+  }
+
+  $('#bk', el).onclick = async e => {
+    try { const r = await busy(e.currentTarget, () => call('db_backup', {})); toast('Backup dibuat: ' + r.nama, 'ok'); muatDaftar(); }
+    catch (er) { toast(er.message, 'err'); }
+  };
+  $('#fj', el).onsubmit = async e => { e.preventDefault(); try { await simpan($('.btn-primary', e.target), fdata(e.target), 'Jadwal backup disimpan.'); } catch (er) { toast(er.message, 'err'); } };
+  $('#cr', el).onclick = () => muatDaftar($('#cari', el).value.trim());
+  $('#cari', el).onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); muatDaftar(e.target.value.trim()); } };
+  $('#ck', el).onclick = () => { const u = $('#url', el).value.trim(); if (!/docs\.google\.com\/spreadsheets|^[\w-]{25,}$/.test(u)) return toast('Tempel tautan Google Spreadsheet yang valid.', 'err'); gunakan(u); };
+  $('#nb', el).onclick = async () => {
+    const m = openModal({ title: 'Buat database baru', html: `<form class="stack" id="f"><label class="field"><span>Nama spreadsheet</span><input name="nama" value="${esc(S.brand.nama + ' — Database ' + hariIni().slice(0, 4))}" maxlength="100"></label>
+      <label class="check"><input type="checkbox" name="bu" checked> Backup database aktif terlebih dahulu</label>
+      <p class="sub">Aplikasi akan langsung memakai database baru yang kosong. Pengguna lain diminta masuk ulang.</p>
+      <div class="mfoot"><span class="sp"></span><button class="btn btn-ghost" type="button" data-x>Batal</button><button class="btn btn-primary">Buat & gunakan</button></div></form>` });
+    m.$('#f').onsubmit = async e => {
+      e.preventDefault();
+      const f = e.target;
+      try {
+        const hasil = await busy($('.btn-primary', f), async () => {
+          if (f.bu.checked) await call('db_backup', { catatan: 'sebelum database baru' });
+          return call('db_baru', { nama: f.nama.value });
+        });
+        m.close(); masuk(hasil); toast('Database baru siap dipakai.', 'ok');
+      } catch (er) { toast(er.message, 'err'); }
+    };
+  };
+  muatDaftar();
+}
+
+/* ---------- ekspor untuk JsHalaman ---------- */
+return {
+  mulai, S, $, $$, esc, angka, uang, tgl, tglJam, hariIni, geserHari, iso, ic, P, hue, inisial,
+  call, toast, openModal, konfirm, busy, fdata, nav, tema, Media, bacaGambar, imgPickHtml, pasangImgPick,
+  fieldHtml, kontrol, tampil, refMap, kartu, formModul, pgModul, unduhCsv, isAdmin, halaman, kartuInfo, aksiAkun, store, heroTeks, heroArt, pasangHero
+};
+})();
+</script>
