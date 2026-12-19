@@ -387,6 +387,34 @@ function lokalKeluar(tampil) {
 /* ============================================================
  * WIZARD PEMASANGAN
  * ============================================================ */
+/** Kartu sawer/amplop QRIS untuk pengembang (konfigurasi SAWER di Konfigurasi.gs). */
+function sawerHtml() {
+  try {
+    var s = (typeof App !== 'undefined' && App && App.sawer) || null;
+    if (!s || s.aktif === false || !s.qr) return '';
+    return '<div class="info" style="margin-top:16px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;max-width:760px">' +
+      '<img src="' + s.qr + '" data-sawer-zoom alt="QRIS sawer pengembang — klik untuk memperbesar" title="Klik untuk memperbesar QR" style="width:136px;height:auto;border-radius:10px;background:#fff;border:1px solid var(--line);cursor:zoom-in">' +
+      '<div style="flex:1;min-width:210px"><b>' + esc(s.judul || 'Sawer / Amplop untuk pengembang') + '</b>' +
+      '<p style="margin:6px 0 0;font-size:13.5px">' + esc(s.teks || '') + '</p>' +
+      '<p class="muted" style="margin:6px 0 0;font-size:12.5px">' + esc(s.nama || '') + (s.nmid ? ' · NMID ' + esc(s.nmid) : '') + '</p></div></div>';
+  } catch (e) { return ''; }
+}
+
+/* Klik QR sawer → tampil besar di modal agar mudah discan (zoom). */
+document.addEventListener('click', function (e) {
+  var el = e.target && e.target.closest ? e.target.closest('[data-sawer-zoom]') : null;
+  if (!el) return;
+  e.preventDefault();
+  var src = el.getAttribute('data-src') || el.src;
+  openModal({
+    title: 'Sawer QRIS — perbesar untuk scan', wide: true,
+    html: '<div style="text-align:center"><img src="' + src + '" alt="QRIS sawer" style="width:100%;max-width:460px;height:auto;border-radius:12px;border:1px solid var(--line);background:#fff">' +
+      '<p class="muted" style="font-size:13px;margin-top:12px">Arahkan kamera aplikasi pembayaran (GoPay, BCA, mandiri, BNI, BRI, dan bank lainnya) ke QR di atas. ' +
+      'Gunakan pinch atau Ctrl + scroll untuk memperbesar lagi.</p></div>' +
+      '<div class="mfoot"><span class="sp"></span><button class="btn btn-ghost" data-x type="button">Tutup</button></div>'
+  });
+}, false);
+
 function wizard() {
   const B = S.boot, defApp = B.pengaturanApp || [];
   const W = {
@@ -488,7 +516,7 @@ function wizard() {
           ${defApp.map(f => `<div><small>${esc(f.l)}</small><b>${esc(f.t === 'pilihan' ? (opsiList(f).find(o => String(o[0]) === String(W.a[f.k])) || [, W.a[f.k]])[1] : W.a[f.k])}</b></div>`).join('')}
 </div>
         ${B.app.contoh ? `<label class="check"><input type="checkbox" data-k="contoh" ${d.contoh ? 'checked' : ''}> ${esc(B.app.contoh)}</label>` : ''}
-        <div class="note">Google akan meminta izin akses Spreadsheet & Drive saat pertama kali aplikasi dibuka. Itu normal — dipakai untuk membuat database dan backup.</div>`, nav(true, 'Pasang sekarang'));
+        <div class="note">Google akan meminta izin akses Spreadsheet & Drive saat pertama kali aplikasi dibuka. Itu normal — dipakai untuk membuat database dan backup.</div>${sawerHtml()}`, nav(true, 'Pasang sekarang'));
       bind();
       $('#bk').onclick = () => go(W.step - 1);
       $('#nx').onclick = pasang;
@@ -836,7 +864,8 @@ function formUser(u, after) {
 async function pgPengaturan(v, tab) {
   const d = await call('pengaturan_get');
   Object.keys(d.media || {}).forEach(k => Media.put(k, d.media[k]));
-  const TAB = [['umum', 'Umum'], ['tampilan', 'Tampilan'], ['data', 'Data & Backup'], ['log', 'Log aktivitas']];
+  const TAB = [['umum', 'Umum'], ['tampilan', 'Tampilan'], ['data', 'Data & Backup'], ['log', 'Log aktivitas']]
+    .concat(sawerHtml() ? [['sawer', 'Sawer ♥']] : []);
   tab = tab || store.get('tabSet') || 'umum';
   v.innerHTML = `<div class="page"><div class="head"><div><h2 class="t">Pengaturan</h2><p class="sub">Versi aplikasi ${esc(d.versi)}</p></div></div>
     <div class="tabs" role="tablist">${TAB.map(t => `<button type="button" role="tab" data-t="${t[0]}" class="${t[0] === tab ? 'on' : ''}">${t[1]}</button>`).join('')}</div><div id="tbody"></div></div>`;
@@ -856,6 +885,8 @@ async function pgPengaturan(v, tab) {
       body().innerHTML = `<form id="f" class="card form2" style="max-width:760px">${defs.map(f => fieldHtml(f, d.nilai[f.k], `name="${esc(f.k)}"`, f.k === 'nama_aplikasi' || f.k === 'tagline' ? 'full' : '')).join('')}
         <div class="mfoot"><a class="btn btn-line" href="${esc(d.url_spreadsheet)}" target="_blank" rel="noopener">${ic('ext')} Buka spreadsheet</a><span class="sp"></span><button class="btn btn-primary">Simpan</button></div></form>`;
       $('#f', v).onsubmit = async e => { e.preventDefault(); try { const n = fdata(e.target); await simpan($('.btn-primary', e.target), n); Object.assign(d.nilai, n); } catch (er) { toast(er.message, 'err'); } };
+    } else if (t === 'sawer') {
+      body().innerHTML = `<div class="card" style="max-width:760px">${sawerHtml()}</div>`;
     } else if (t === 'tampilan') {
       const n = d.nilai, cur = { primer: n.tema_primer, latar: n.tema_latar, mode: n.tema_mode };
       body().innerHTML = `<form id="f" class="two">
